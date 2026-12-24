@@ -141,6 +141,7 @@ struct Outcome {
     // Cumulative over executions of threatened orders that were already resting at the clock.
     // [0]: from one window before the clock up to its own timestamp; [k]: up to kLatency[k-1] after it.
     std::array<double, 17> shares{}, notional{};
+    double early_shares = 0, early_notional = 0;  // the part of [0] strictly before the clock
     // Threatened orders resting just before the clock at prices worse for their owner than V(1 s).
     double exposed = 0;
     std::array<double, 17> executed{}, cancelled{};  // [0]: at the clock's own timestamp
@@ -230,6 +231,10 @@ inline std::vector<Outcome> measure(std::span<const std::byte> messages, std::sp
                 if (counts) {
                     cur->shares[k] += c.shares;
                     cur->notional[k] += price * c.shares;
+                    if (t < cur->clock.time) {
+                        cur->early_shares += c.shares;
+                        cur->early_notional += price * c.shares;
+                    }
                 }
             }
             if (watched[slot] != 0) {

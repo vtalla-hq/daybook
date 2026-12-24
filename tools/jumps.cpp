@@ -44,6 +44,8 @@ void row(std::string& out, const std::string& symbol, const char* kind, const Ou
     put(o.mid);
     for (const double v : o.value) put(v);
     put(o.exposed);
+    put(o.early_shares);
+    put(o.early_notional);
     for (const auto* a : {&o.shares, &o.notional, &o.executed, &o.cancelled})
         for (const double v : *a) put(v);
     out += '\n';
@@ -81,7 +83,7 @@ int main(int argc, char** argv) try {
 
     const std::unique_ptr<std::FILE, int (*)(std::FILE*)> csv(std::fopen(argv[2], "w"), std::fclose);
     if (!csv) throw std::runtime_error("cannot write the CSV");
-    std::string head = "symbol,kind,clock,dir,onset_to_trigger,jump,spread,threshold,half_spread,mid,v100ms,v1s,v10s,exposed";
+    std::string head = "symbol,kind,clock,dir,onset_to_trigger,jump,spread,threshold,half_spread,mid,v100ms,v1s,v10s,exposed,early_sh,early_no";
     for (const char* name : {"sh", "no", "ex", "ca"})
         for (int k = 0; k < 17; ++k) head += "," + std::string(name) + std::to_string(k);
     std::fprintf(csv.get(), "%s\n", head.c_str());

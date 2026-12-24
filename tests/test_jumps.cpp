@@ -75,6 +75,7 @@ TEST_CASE("a hand-built sweep: onset, trigger, losses by latency, and the race")
     CHECK(o[0].exposed == 600);  // 10.01, 10.02 and 10.03 are below V, 10.10 is not
     // Bucket 0 is the clock's own timestamp; 30 us falls in (20, 50].
     CHECK(o[0].shares[0] == 100);
+    CHECK(o[0].early_shares == 0);
     CHECK(o[0].shares[2] == 100);
     CHECK(o[0].shares[3] == 300);
     CHECK(o[0].shares[16] == 300);
@@ -88,6 +89,7 @@ TEST_CASE("a hand-built sweep: onset, trigger, losses by latency, and the race")
     const auto t = measure(tape.e.out, q, at_trigger, p);
     CHECK(t[0].shares[0] == 300);   // everything was already gone when the jump became visible
     CHECK(t[0].shares[16] == 300);
+    CHECK(t[0].early_shares == 300);
 }
 
 TEST_CASE("an order placed or replaced after the clock is not counted as caught") {
