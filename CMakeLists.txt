@@ -63,7 +63,7 @@ foreach(name parser book jumps backtest)
   add_test(NAME ${name} COMMAND test_${name})
 endforeach()
 
-foreach(name count check split snapshot jumps backtest)
+foreach(name count check split snapshot jumps backtest synth viewer_export)
   add_executable(${name} tools/${name}.cpp)
   target_link_libraries(${name} daybook)
 endforeach()

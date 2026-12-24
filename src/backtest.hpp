@@ -11,6 +11,7 @@
 #include <deque>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "book.hpp"
@@ -158,7 +159,12 @@ public:
     }
 
     [[nodiscard]] const Result& result() const { return result_; }
-    [[nodiscard]] const Strategy& strategy() const { return strategy_; }
+    // For the viewer: what is resting now (0 if nothing), the position, and the profit marked to the mid.
+    [[nodiscard]] Quotes live_prices() const {
+        return {live_[0].shares != 0 ? live_[0].price : 0, live_[1].shares != 0 ? live_[1].price : 0};
+    }
+    [[nodiscard]] std::int64_t position() const { return position_; }
+    [[nodiscard]] double equity() const { return cash_ + static_cast<double>(position_) * static_cast<double>(bid_ + ask_) / 2e4; }
 
 private:
     struct Pending {
@@ -240,8 +246,6 @@ private:
         refill_ = true;
     }
 
-    [[nodiscard]] double equity() const { return cash_ + static_cast<double>(position_) * static_cast<double>(bid_ + ask_) / 2e4; }
-
     Settings s_;
     Strategy strategy_;
     std::deque<Pending> pending_;
@@ -254,9 +258,10 @@ private:
     Result result_;
 };
 
-// Run several makers over one symbol's messages in a single pass. They do not see each other.
-template <class... Makers>
-void replay(std::span<const std::byte> messages, Makers&... groups) {
+// Run several makers over one symbol's messages in a single pass. They do not see each other. `before(time, locate, book)` and
+// `after(time, change, trade_price, traded, hidden)` let the viewer watch the same pass.
+template <class Before, class After, class... Makers>
+void replay_with(std::span<const std::byte> messages, Before&& before, After&& after, Makers&... groups) {
     Session session;
     Book<> book;
     std::vector<std::uint64_t> joined;  // by pool slot: message number at which the order joined its queue
@@ -268,6 +273,7 @@ void replay(std::span<const std::byte> messages, Makers&... groups) {
         const std::uint16_t loc = m.locate();
         if (loc == 0) return;
         ++sequence;
+        before(m.timestamp(), loc, std::as_const(book));
         each([&](auto& maker) { maker.before(m.timestamp(), loc, book, sequence); });
 
         Slot slot = kNone;
@@ -293,9 +299,15 @@ void replay(std::span<const std::byte> messages, Makers&... groups) {
         }
         const std::int64_t bid = book.best_price(loc, Side::Buy), ask = book.best_price(loc, Side::Sell);
         const bool open = session.continuous(loc) && bid != 0 && ask != 0 && bid < ask;
+        after(m.timestamp(), c, trade_price, traded, hidden);
         each([&](auto& maker) { maker.after(m.timestamp(), c, order_sequence, trade_price, traded, hidden, bid, ask, open); });
     }));
     each([](auto& maker) { maker.close(); });
+}
+
+template <class... Makers>
+void replay(std::span<const std::byte> messages, Makers&... groups) {
+    replay_with(messages, [](auto&&...) {}, [](auto&&...) {}, groups...);
 }
 
 }  // namespace daybook::backtest
