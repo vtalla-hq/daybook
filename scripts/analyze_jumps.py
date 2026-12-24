@@ -7,6 +7,7 @@ Tests the hypotheses in HYPOTHESES.md on the rows written by tools/jumps. Every 
 uncertainty comes from resampling whole five-minute blocks of the day, all symbols together, because jumps in different
 stocks at the same moment are not independent.
 """
+import functools
 import json
 import os
 import sys
@@ -54,13 +55,18 @@ class Sample:
         return out
 
 
+@functools.lru_cache(maxsize=8)
+def block_weights(n, seed, draws):
+    """How often each of n blocks appears in each bootstrap draw. Floats, so the products below use BLAS."""
+    return np.random.default_rng(seed).multinomial(n, np.full(n, 1 / n), size=draws).astype(float)
+
+
 def resample(blocks, all_labels, labels, rng_seed, draws=BOOT):
     """Bootstrap sums. `all_labels` is every block of the day, so blocks without events are resampled too, and two samples
     drawn with the same seed use the same blocks (needed for differences between them)."""
     full = np.zeros((len(all_labels), blocks.shape[1]))
     full[np.searchsorted(all_labels, labels)] = blocks
-    weights = np.random.default_rng(rng_seed).multinomial(len(all_labels), np.full(len(all_labels), 1 / len(all_labels)), size=draws)
-    return weights.astype(float) @ full  # float, so the product uses BLAS
+    return block_weights(len(all_labels), rng_seed, draws) @ full
 
 
 def summary(point, draws):
