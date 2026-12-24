@@ -173,7 +173,9 @@ kbd { font: inherit; font-weight: 680; color: var(--ink); }
   #seek::-webkit-slider-runnable-track, #seek::-webkit-slider-thumb { height: 46px; }
   #seek::-moz-range-track, #seek::-moz-range-thumb { height: 46px; }
   .controls { gap: 8px; margin-top: 6px; }
-  .go h2 { position: absolute; clip-path: inset(50%); }
+  .go { flex-direction: column; align-items: stretch; gap: 2px; }
+  .go h2 { font-size: .8125rem; }
+  .go br { display: none; }
   #jumps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; width: 100%; }
   #jumps button { padding: 3px 0; font-size: .75rem; font-stretch: 85%; }
   #jumps b { font-size: .875rem; }
@@ -186,6 +188,31 @@ kbd { font: inherit; font-weight: 680; color: var(--ink); }
   .read { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 40px; }
 }
 @media (max-width: 380px) { #play { width: 80px; } #clock { font-size: 1rem; } .speed label { min-width: 44px; } }
+/* A phone on its side: the chart, the book and the controls in one screen. */
+@media (max-height: 480px) and (min-width: 641px) {
+  main { --row: 12px; --foot: 20px; }
+  .head.chart, .book .cols { height: 28px; min-height: 0; }
+  .legend { flex-wrap: nowrap; gap: 0 9px; font-size: .75rem; }
+  .legend li { gap: 4px; }
+  .head.chart { padding: 0 8px; }
+  .book tbody { font-size: .75rem; }
+  .ours { font-size: .6875rem; line-height: 12px; }
+  .bar { height: 11px; }
+  .transport { padding: 4px 10px 6px; }
+  .strip { height: 44px; }
+  #seek::-webkit-slider-runnable-track, #seek::-webkit-slider-thumb { height: 44px; }
+  #seek::-moz-range-track, #seek::-moz-range-thumb { height: 44px; }
+  .controls { flex-wrap: nowrap; gap: 8px; margin-top: 4px; }
+  .go { order: 0; width: auto; }
+  .go h2 { position: absolute; clip-path: inset(50%); }
+  #jumps { gap: 4px; }
+  #jumps button { padding: 3px 5px; font-size: .75rem; font-stretch: 85%; }
+  #play { width: 84px; }
+  #clock { font-size: 1rem; }
+  .stats { grid-row: auto; border-bottom: 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .dock { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) { .legend i, .bar span { forced-color-adjust: none; } }
 </style>
 </head>
 <body>
@@ -232,7 +259,7 @@ kbd { font: inherit; font-weight: 680; color: var(--ink); }
         <div class="controls">
           <button id="play" type="button"><svg class="start" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 0l12 7-12 7z"/></svg><svg class="pause" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 0h4v14H1zM9 0h4v14H9z"/></svg><span>Play</span></button>
           <div class="time"><span id="clock"></span><span id="elapsed"></span></div>
-          <div class="go"><h2>Go to a<br>price jump</h2><div id="jumps"></div></div>
+          <div class="go"><h2>Go to a <br>price jump</h2><div id="jumps"></div></div>
           <fieldset class="speed" id="speed" aria-label="Speed">
             <label><input type="radio" name="speed" value="0.5">0.5×</label>
             <label><input type="radio" name="speed" value="1" checked>1×</label>
@@ -247,7 +274,7 @@ kbd { font: inherit; font-weight: 680; color: var(--ink); }
       </dl>
     </div>
   </div>
-  <p class="keys"><span><kbd>Space</kbd> play or pause</span><span><kbd>Left</kbd> <kbd>Right</kbd> one second</span><span><kbd>,</kbd> <kbd>.</kbd> a tenth</span><span><kbd>1</kbd>–<kbd>5</kbd> price jumps</span><span><kbd>&lt;</kbd> <kbd>&gt;</kbd> speed</span><span><kbd>Home</kbd> <kbd>End</kbd> start or end</span></p>
+  <p class="keys"><span><kbd>Space</kbd> play or pause</span><span><kbd>Left</kbd> <kbd>Right</kbd> one second</span><span><kbd>,</kbd> <kbd>.</kbd> a tenth</span><span><kbd>1</kbd>–<kbd>5</kbd> price jumps</span><span><kbd>&lt;</kbd> <kbd>&gt;</kbd> speed</span></p>
 
   <section class="read">
     <h2>How to read it</h2>
@@ -400,7 +427,7 @@ function chart(i) {
   g.font = "600 13px Archivo, sans-serif"; g.textBaseline = "alphabetic"; g.textAlign = "left";
   for (const j of JUMPS) if (j.i >= from && j.i <= to) {
     g.fillStyle = C["ink-2"]; g.fillRect(Math.round(X(j.i)), 0, 1, H);
-    const w = g.measureText(j.label).width + 8, l = Math.round(X(j.i)) + (X(j.i) + w + 2 < W ? 1 : -w);
+    const w = g.measureText(j.label).width + 8, l = Math.round(X(j.i)) + (X(j.i) > w ? -w : 1);
     g.fillStyle = C.surface; g.fillRect(l, H - 20, w, 20);
     g.fillStyle = C["ink-2"]; g.fillText(j.label, l + 4, H - 6);
   }
@@ -416,6 +443,14 @@ function chart(i) {
     const [side, p, n] = F[k].f.at(-1);
     tag(g, `${side > 0 ? "bought" : "sold"} ${n} at ${price(p)}`, X(k) + 12, clamp(Y(p) + (side > 0 ? 20 : -20), 12, H - 12), 4, W - 4);
     break;
+  }
+  // On a wide chart the book's prices are far from the left edge, so repeat every fifth one there.
+  if (W > 500 && ROW > 16) {
+    g.font = "500 13px Archivo, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    for (let p = Math.ceil((camera - HALF) / 5) * 5; p <= camera + HALF; p += 5) {
+      g.fillStyle = p % 2 ? C.surface : C.band; g.fillRect(2, Y(p) - 9, 46, 18);
+      g.fillStyle = C["ink-2"]; g.fillText(price(p), 8, Y(p) + 1);
+    }
   }
   if (hover && !dragging) {
     g.fillStyle = C.ink; g.fillRect(0, Math.round(Y(hover.p) - ROW / 2), W, 1); g.fillRect(0, Math.round(Y(hover.p) + ROW / 2) - 1, W, 1);
@@ -500,29 +535,41 @@ for (const [k, j] of JUMPS.entries()) {
 
 // Drag on the chart to scrub. The view holds still under the pointer and glides back on release.
 const canvas = $("chart"), point = e => go(Math.round(left + e.offsetX / W * SPAN));
+// A finger must move sideways first, so that scrolling the page past the chart does not seek.
+let touch = null;
+const grab = e => { touch = null; play(false); dragging = true; canvas.setPointerCapture(e.pointerId); point(e); };
 canvas.onpointerdown = e => {
-  if (e.button) return;
-  play(false); dragging = true; canvas.setPointerCapture(e.pointerId); point(e);
+  if (e.button || !e.isPrimary) return;
+  if (e.pointerType === "touch") touch = e.offsetX; else grab(e);
 };
 canvas.onpointermove = e => {
+  if (touch !== null && Math.abs(e.offsetX - touch) > 6) grab(e);
   if (dragging) return point(e);
   if (e.pointerType !== "mouse") return;
   const p = Math.round(camera + HALF + .5 - e.offsetY / ROW);
   hover = e.offsetY < H ? {p} : null;
   if (!looping) show();
 };
-canvas.onpointerup = canvas.onpointercancel = () => { if (dragging) { dragging = false; run(); } };
+canvas.onpointerup = canvas.onpointercancel = e => {
+  if (touch !== null && e.type === "pointerup") grab(e);
+  touch = null;
+  if (dragging) { dragging = false; run(); }
+};
 canvas.onpointerleave = () => { hover = null; if (!looping) show(); };
 
+// After a click, give the keys back to the replay: Space should pause it, not press the same button again.
+document.querySelector(".controls").addEventListener("click", e => {
+  if (e.detail) document.activeElement.blur();
+});
 addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // Once the chart has scrolled away, or with Shift+Space, the keys belong to the page.
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.shiftKey) || canvas.getBoundingClientRect().bottom < 0) return;
   const on = e.target, radio = on.type === "radio", seek = d => { play(false); go(now() + d); };
   const speeds = [...document.querySelectorAll("#speed input")], s = speeds.findIndex(x => x.checked);
   if (e.key === " ") { if (radio || on.closest?.("button, a")) return; if (!e.repeat) play(!playing); }
   else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (radio) return; seek(e.key === "ArrowLeft" ? -PER_S : PER_S); }
   else if (e.key === "," || e.key === ".") seek(e.key === "," ? -1 : 1);
   else if (e.key === "<" || e.key === ">") speeds[clamp(s + (e.key === "<" ? -1 : 1), 0, speeds.length - 1)].checked = true;
-  else if (e.key === "Home" || e.key === "End") seek(e.key === "Home" ? -N : N);
   else if (JUMPS[e.key - 1]) jump(JUMPS[e.key - 1]);
   else return;
   e.preventDefault();
