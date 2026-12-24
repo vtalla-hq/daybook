@@ -158,6 +158,10 @@ def collect():
           "bench_m": f"{bench['timed_messages'] / 1e6:.1f}", "timer_ns": f"{bench['timer_overhead_ns_p50']:.0f}", "reps": str(bench["reps"]),
           "bench_until": f"{int(bench['last_time_ns'] // 3.6e12):02d}:{int(bench['last_time_ns'] // 6e10) % 60:02d}"}
     assert max(stages.values(), key=lambda s: s["mps"] if s["name"] != "parse only" else 0)["name"] == "paged array + sorted array"
+    # A second full run, kept to show how repeatable the first one is.
+    pairs = [(stages[s["name"]], s) for s in load("bench_rerun")["stages"] if s["name"] != "parse only"]
+    n["rerun_mps"] = f"{max(abs(b['mps'] / a['mps'] - 1) for a, b in pairs) * 100:.0f}%"
+    n["rerun_tail"] = f"{max(max(a[k] / b[k], b[k] / a[k]) for a, b in pairs for k in ('p99', 'p999')):.1f}"
     rows = [[s["name"][0].upper() + s["name"][1:], f"{s['mps']:.1f}" if s["mps"] < 20 else f"{s['mps']:.0f}", f"{s['mps_min']:.1f}–{s['mps_max']:.1f}" if s["mps"] < 20 else f"{s['mps_min']:.0f}–{s['mps_max']:.0f}",
              *(f"{s[k]:,.0f}" if s["p50"] else "" for k in ("p50", "p99", "p999"))] for s in bench["stages"]]
     tables["bench"] = (["Stage", "Million messages/s", "Range", "p50 ns", "p99 ns", "p99.9 ns"], rows, "lrrrrr")

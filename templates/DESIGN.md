@@ -35,6 +35,7 @@ so there are no tombstones. *Paged array:* a two-level array indexed by the numb
 turns within each of {{reps}} repetitions, so drift in the machine affects all of them. Latency is a separate pass that reads the CPU's time-stamp counter around each message with fences, which itself
 costs about {{timer_ns}} ns and stops the CPU from overlapping work between messages. That is why p50 is longer than the throughput suggests. The process is pinned to one core, but
 WSL2 is a virtual machine on a desktop that was running other programs, so read the p99.9 column as an upper bound. The repetitions vary noticeably (see the range).
+A second full run on the same day (`results/bench_rerun.json`) gave book speeds within {{rerun_mps}} of these, but p99 and p99.9 differed by up to {{rerun_tail}} times. The ranking by speed is reliable; the tails are not.
 
 Those are the first minutes of trading. Over the whole day, with decompression on its own thread:
 

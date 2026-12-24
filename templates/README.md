@@ -53,7 +53,7 @@ checked, takes {{check_s_a}} seconds.
 
 Measured on a Ryzen 7 5800X desktop under WSL2, not a tuned server: one pinned core, {{bench_m}} million messages from 09:30 to {{bench_until}} held in memory, {{reps}} repetitions.
 Decompression ({{inflate}} MB/s) runs on its own thread and is not included. Latencies include about {{timer_ns}} ns for reading the clock, and the operating system
-adds a tail this setup cannot remove. This is a research tool, not trading infrastructure. [DESIGN.md](DESIGN.md) has the method and the full-day comparison.
+adds a tail this setup cannot remove: a second run gave the same speeds within {{rerun_mps}}, but tail latencies up to {{rerun_tail}} times different. This is a research tool, not trading infrastructure. [DESIGN.md](DESIGN.md) has the method and the full-day comparison.
 
 ## What the market makers lost
 
