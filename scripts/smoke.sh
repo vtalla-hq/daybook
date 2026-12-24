@@ -18,6 +18,26 @@ for seed in 1 2; do
 done
 gzip -k 1/all.itch
 
+# A file that was cut short must stop every tool, whether it is cut inside the gzip stream or cleanly between two messages.
+head -c 1000000 1/all.itch.gz > cut.gz
+python3 - 1/all.itch cut.itch <<'P'
+import sys
+d, at, last = open(sys.argv[1], "rb").read(), 0, 0
+while at < len(d) // 2: at += 2 + int.from_bytes(d[at:at + 2], "big")
+open(sys.argv[2], "wb").write(d[:at])
+P
+mkdir cut
+for f in cut.gz cut.itch; do
+  ! "$build/check" $f cut/s.csv > /dev/null 2>&1 || fail "check accepted $f"
+  ! "$build/count" $f > /dev/null 2>&1 || fail "count accepted $f"
+  ! "$build/split" $f cut DEMO > /dev/null 2>&1 || fail "split accepted $f"
+  ! "$build/snapshot" $f 60 DEMO > /dev/null 2>&1 || fail "snapshot accepted $f"
+done
+code=0
+timeout 20 "$build/bench" cut.gz 420 1 > /dev/null 2>&1 || code=$?
+[[ $code == 1 ]] || fail "bench on a file that is too small: exit $code, expected an error"  # 124 would mean it hung
+echo "cut files are refused: ok"
+
 python3 - 1/check.json 2/check.json <<'P' || fail "integrity checks"
 import json, sys
 for path in sys.argv[1:]:
@@ -43,6 +63,7 @@ for seed in 1 2; do
   "$build/jumps" "$seed/sym" "$seed/main.csv" 600 625 1 10 2 DEMO ALFA BETA > /dev/null
   "$build/backtest" "$seed/sym" "$seed/bt.csv" "$seed/bt_equity.csv" 600 625 2 DEMO ALFA BETA > /dev/null
 done
+python3 "$here/scripts/expected_backtest.py" "$here/tests/expected_backtest.json" 1/bt.csv 2/bt.csv || fail "the backtest differs from the saved results"
 cd "$here/scripts"
 python3 analyze_jumps.py "$work/jumps.json" a="$work/1" b="$work/2"
 python3 analyze_backtest.py "$work/backtest.json" a="$work/1/bt" b="$work/2/bt"

@@ -6,6 +6,7 @@
 #include <unordered_set>
 
 #include "book.hpp"
+#include "textbook.hpp"
 #include "encode.hpp"
 
 using namespace daybook;
@@ -269,4 +270,38 @@ TEST_CASE_TEMPLATE("an index survives heavy churn", I, StdIndex, FlatIndex, Page
     bool same = true;
     for (const auto& [r, s] : want) same &= index.find(r) == s;
     CHECK(same);
+}
+
+TEST_CASE("the benchmark's textbook book reports the same changes as ours") {
+    std::mt19937_64 rng(5);
+    Encoder e;
+    Ref next = 1;
+    for (int i = 0; i < 40'000; ++i) {  // about one message in five names an order that is gone, or takes too much
+        const auto ref = next - 1 - rng() % std::min<Ref>(next, 40);
+        const auto shares = static_cast<std::uint32_t>(rng() % 300);
+        const auto price = static_cast<Price>(1000 + rng() % 30);
+        const auto loc = static_cast<std::uint16_t>(1 + rng() % 50 / 49);
+        const auto t = static_cast<std::uint64_t>(i);
+        switch (rng() % 7) {
+            case 0: case 1: case 2: e.begin('A', loc, t).num(next++).chr(rng() % 2 ? 'B' : 'S').num(shares).text("T", 8).num(price).end(); break;
+            case 3: e.begin('E', loc, t).num(ref).num(shares).num(Ref{1}).end(); break;
+            case 4: e.begin('X', loc, t).num(ref).num(shares).end(); break;
+            case 5: e.begin('D', loc, t).num(ref).end(); break;
+            default: e.begin('U', loc, t).num(ref).num(next++).num(shares).num(price).end();
+        }
+    }
+    Book<> ours;
+    Textbook theirs;
+    bool same = true;
+    std::size_t changes = 0;
+    static_cast<void>(itch::parse_frames(std::span<const std::byte>(e.out), [&](const auto& m) {
+        const Change a = apply(ours, m), b = apply(theirs, m);
+        changes += a.kind != Change::Kind::None;
+        same &= a.kind == b.kind && a.side == b.side && a.at_best == b.at_best && a.at_front == b.at_front && a.locate == b.locate &&
+                a.price == b.price && a.shares == b.shares && a.new_price == b.new_price && a.new_shares == b.new_shares;
+        same &= ours.live_orders() == theirs.live_orders() && ours.errors().total() == theirs.errors().total();
+    }));
+    CHECK(same);
+    CHECK(changes > 20'000);
+    CHECK(ours.errors().total() > 1000);
 }

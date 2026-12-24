@@ -4,6 +4,7 @@
 #include <random>
 
 #include "backtest.hpp"
+#include "calibrate.hpp"
 #include "tape.hpp"
 
 using namespace daybook;
@@ -32,6 +33,13 @@ std::vector<std::int64_t> bought(const Result& r) {
     std::vector<std::int64_t> out;
     for (const Trade& t : r.trades)
         if (t.side > 0) out.push_back(t.shares);
+    return out;
+}
+
+std::vector<std::int64_t> sold(const Result& r) {
+    std::vector<std::int64_t> out;
+    for (const Trade& t : r.trades)
+        if (t.side < 0) out.push_back(t.shares);
     return out;
 }
 
@@ -271,4 +279,192 @@ TEST_CASE("no look-ahead: trades before a cut are the same when the future is re
     }
     CHECK(compared > 200);
     CHECK(futures_differ);  // otherwise the test would prove nothing
+}
+
+// Everything below was added after an independent review planted bugs that the tests above did not catch.
+
+namespace {
+
+// The mirror image of Queue: the ask 10.02 holds `first` (300) when we join, `behind` (200) comes later. Bid 10.00.
+struct SellQueue : Tape {
+    Ref first, behind;
+    SellQueue() {
+        first = add(clock_time(9, 31), 'S', 300, 100'200);
+        add(clock_time(9, 31), 'S', 1000, 100'300);
+        add(clock_time(9, 31), 'B', 1000, 100'000);
+        add(clock_time(10, 1), 'B', 1, 99'900);
+        behind = add(T0 - kSecond, 'S', 200, 100'200);
+    }
+    void finish() { add(clock_time(12, 30), 'B', 1, 99'900); }
+};
+
+}  // namespace
+
+TEST_CASE("selling follows the same rules as buying") {
+    SellQueue q;
+    q.exec(T0, q.first, 100);
+    q.exec(T0 + 1, q.first, 200);
+    q.exec(T0 + 2, q.behind, 60);
+    q.hidden(T0 + 3, 20, 100'200);
+    q.finish();
+    const auto r = run_all(q, {0, 100'200});
+    CHECK(sold(r[0]) == Shares{100, 100, 60, 20});
+    CHECK(sold(r[1]) == Shares{60});
+    CHECK(sold(r[2]).empty());
+    for (const Result& x : r) CHECK(bought(x).empty());
+
+    SellQueue through;
+    through.exec_at(T0, through.first, 30, 100'250);
+    through.hidden(T0 + 1, 40, 100'300);
+    through.add(T0 + 2, 'B', 10, 100'400);  // would have hit our offer
+    through.finish();
+    for (const Result& x : run_all(through, {0, 100'200})) CHECK(sold(x) == Shares{30, 40, 10});
+}
+
+TEST_CASE("money adds up for a short position too") {
+    Tape tape;
+    tape.add(clock_time(9, 31), 'B', 500, 100'000);
+    const Ref s = tape.add(clock_time(9, 31), 'S', 500, 100'200);
+    tape.add(clock_time(10, 1), 'B', 1, 99'900);
+    tape.exec(T0, s, 100);  // optimistic: we sell 100 at 10.02, mid 10.01
+    // The market then rises: ask 10.12, bid 10.10, and we buy back there.
+    tape.add(T0 + kSecond, 'S', 500, 101'200);
+    tape.del(T0 + kSecond, s);
+    tape.add(T0 + 2 * kSecond, 'B', 500, 101'000);
+    tape.add(clock_time(12, 30), 'B', 1, 99'900);
+    Settings set = settings(Fill::Optimistic);
+    set.max_position = 100;
+    std::vector<Maker<Fixed>> m;
+    m.emplace_back(set, Fixed{{0, 100'200}});
+    replay(tape.e.out, m);
+    const Result& r = m[0].result();
+    REQUIRE(r.trades.size() == 1);
+    CHECK(r.edge == doctest::Approx(1.00));
+    CHECK(r.rebates == doctest::Approx(0.18));
+    CHECK(r.closing_cost == doctest::Approx(100 * (0.01 + 0.0030)));
+    CHECK(r.final == doctest::Approx(-100 * 0.10 + 0.18 - 0.30));  // sold at 10.02, bought back at the 10.12 ask
+    CHECK(r.max_abs_position == 100);
+}
+
+TEST_CASE("the edge of a fill is measured from the mid before the trade, not after it") {
+    Tape tape;
+    const Ref b = tape.add(clock_time(9, 31), 'B', 500, 100'000);
+    tape.add(clock_time(9, 31), 'B', 500, 99'000);
+    tape.add(clock_time(9, 31), 'S', 500, 100'200);
+    tape.add(clock_time(10, 1), 'S', 1, 100'300);
+    tape.exec(T0, b, 500);  // empties the best price: the mid drops from 10.01 to 9.96
+    tape.add(clock_time(12, 30), 'S', 1, 100'300);
+    const Result r = run_all(tape, {100'000, 0})[0];
+    REQUIRE(!r.trades.empty());
+    CHECK(r.trades[0].mid == doctest::Approx(10.01));
+    CHECK(r.edge == doctest::Approx(1.00));
+}
+
+TEST_CASE("quotes are pulled when trading stops, and come back when it resumes") {
+    for (const char stopped : {'H', 'P', 'Q'}) {
+        Queue tape;
+        tape.state(T0, stopped);
+        const Ref queued = tape.add(T0 + kSecond, 'S', 70, 99'800);  // waits for the reopening; would have hit a live bid
+        tape.del(T0 + 2 * kSecond, queued);
+        tape.state(T0 + 3 * kSecond, 'T');
+        tape.add(T0 + 4 * kSecond, 'S', 1, 100'400);  // the maker sees trading again and sends its quote
+        tape.add(T0 + 5 * kSecond, 'S', 1, 100'400);
+        tape.hidden(T0 + 6 * kSecond, 40, 99'900);
+        tape.finish();
+        for (const Result& r : run_all(tape, {100'000, 0})) CHECK(bought(r) == Shares{40});
+    }
+    Queue closed;  // the market closes early, as on a half day
+    closed.event(T0, 'M');
+    closed.add(T0 + kSecond, 'B', 1, 99'000);
+    closed.add(T0 + 2 * kSecond, 'S', 70, 99'800);
+    closed.finish();
+    for (const Result& r : run_all(closed, {100'000, 0})) CHECK(bought(r).empty());
+}
+
+TEST_CASE("a symbol trades continuously only after its opening, IPO or halt cross") {
+    const auto fills = [](char cross) {
+        Tape tape(cross);
+        const Ref b = tape.add(clock_time(9, 31), 'B', 500, 100'000);
+        tape.add(clock_time(9, 31), 'S', 500, 100'200);
+        tape.add(clock_time(10, 1), 'S', 1, 100'300);
+        tape.exec(T0, b, 30);
+        tape.add(clock_time(12, 30), 'S', 1, 100'300);
+        return bought(run_all(tape, {100'000, 0})[0]);
+    };
+    CHECK(fills('O') == Shares{30});
+    CHECK(fills('H') == Shares{30});
+    CHECK(fills('C').empty());
+    CHECK(fills(0).empty());
+}
+
+TEST_CASE("an execution with its own price: that price decides, and shares printed in a cross are not ours") {
+    Queue tape;
+    tape.exec_at(T0, tape.first, 30, 99'900);  // the order says 10.00, the trade was at 9.99: through our bid
+    tape.exec_at(T0 + 1, tape.first, 50, 99'900, 'N');
+    tape.finish();
+    for (const Result& r : run_all(tape, {100'000, 0})) CHECK(bought(r) == Shares{30});
+}
+
+TEST_CASE("asking again for the same price keeps our place in the queue") {
+    struct AddsAnAsk {  // the bid never changes; an ask is added later, which sends a new request
+        Quotes operator()(const Market& m) const { return {100'000, m.time < T0 ? 0 : 100'900}; }
+    };
+    Queue tape;
+    tape.add(T0, 'S', 1, 100'400);  // the new request, after `behind` has joined
+    tape.del(T0 + 1, tape.first);
+    tape.exec(T0 + 2, tape.behind, 60);
+    tape.finish();
+    std::vector<Maker<AddsAnAsk>> m;
+    m.emplace_back(settings(Fill::Queue), AddsAnAsk{});
+    replay(tape.e.out, m);
+    CHECK(bought(m[0].result()) == Shares{60});
+}
+
+TEST_CASE("a replaced order goes behind us, and one replaced to our price or better hits us") {
+    Queue back;
+    const Ref moved = back.move(T0, back.first, 100'000);  // same price, new number: last in the queue
+    back.exec(T0 + 1, moved, 50);
+    back.finish();
+    CHECK(bought(run_all(back, {100'000, 0})[1]) == Shares{50});
+
+    Queue cross;
+    cross.move(T0, cross.add(clock_time(10, 2), 'S', 100, 100'500), 99'980);
+    cross.finish();
+    for (const Result& r : run_all(cross, {100'000, 0})) CHECK(bought(r) == Shares{100});
+}
+
+TEST_CASE("Avellaneda-Stoikov: the variance forgets at the stated half-life") {
+    AvellanedaStoikov s{.gamma = 0.1, .k = 1.0, .variance = 1.0, .half_life = 2 * kSecond};
+    s({T0, 1'000'000, 1'000'200, 0});
+    s({T0 + kSecond, 1'000'200, 1'000'400, 0});  // the mid moves 2 ticks in a second
+    const double w = std::exp2(-0.5);
+    CHECK(s.variance == doctest::Approx(w * 1.0 + (1 - w) * 4.0));
+}
+
+TEST_CASE("calibration: by hand, and blind to everything outside 09:45 to 10:00") {
+    const auto calibrated = [](bool noise) {
+        Tape tape;
+        const Ref b = tape.add(clock_time(9, 31), 'B', 5000, 100'000);
+        const Ref a = tape.add(clock_time(9, 31), 'S', 5000, 100'200);
+        if (noise) tape.exec(clock_time(9, 40), tape.add(clock_time(9, 40), 'B', 900, 99'000), 900);
+        tape.exec(clock_time(9, 50), b, 100);  // 1 tick from the mid
+        const Ref wide = tape.move(clock_time(9, 55), a, 100'400);  // the spread goes from 2 to 4 ticks, the mid moves 1 tick
+        tape.exec(clock_time(9, 56), wide, 50);  // 2 ticks from the mid
+        if (noise) {
+            tape.exec(clock_time(10, 0), b, 700);
+            const Ref far = tape.move(clock_time(10, 1), wide, 109'000);
+            tape.exec(clock_time(10, 2), far, 10);
+        }
+        tape.add(clock_time(10, 30), 'B', 1, 90'000);
+        return calibrate(tape.e.out, jumps::quotes(tape.e.out));
+    };
+    for (const bool noise : {false, true}) {
+        const Calibration c = calibrated(noise);
+        CHECK(c.spread == doctest::Approx((10 * 2.0 + 5 * 4.0) / 15));
+        CHECK(c.variance == doctest::Approx(1.0 / 900));  // one move of one tick in 900 seconds
+        CHECK(c.distance == doctest::Approx((100 * 1.0 + 50 * 2.0) / 150));
+    }
+    CHECK(calibrated(false).nasdaq_listed);
+    CHECK(Calibration{.nasdaq_listed = true}.rebate() == 0.0013);
+    CHECK(Calibration{.nasdaq_listed = false}.rebate() == 0.0018);
 }

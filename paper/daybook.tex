@@ -45,12 +45,12 @@ Nasdaq publishes sample files of its TotalView-ITCH 5.0 feed~\cite{itch}: every 
 \n{messages_a} messages, \n{symbols_a} symbols) and 28 November 2025 (the day after Thanksgiving, which closes at 13:00, \n{messages_b} messages, \n{symbols_b} symbols). They were chosen for availability, not for what happened on them.
 
 A C++20 program rebuilds every book order by order, including the queue at each price. Three kinds of evidence support it. First, no message on either day refers to an unknown order, removes more shares than an order has, or names the wrong
-symbol, and no order is left when the day ends. Second, a separate Python program, written from the specification with no shared code, produces identical price levels, queues and histories of the best price for \n{reference_days} stock-days, over \n{reference_changes} changes of the best price. Third, a book should not be crossed or locked in
+symbol, and no order is left when the day ends. Second, a separate Python program, written from the specification with no shared code, agrees on \n{reference_days} stock-days: on every price level and every order's place in its queue, compared every ten minutes, and on all \n{reference_changes} changes of the best price or its size in between. Third, a book should not be crossed or locked in
 continuous trading. It is on \n{spells_a} and \n{spells_b} occasions: \n{spells_test_a} and \n{spells_test_b} in Nasdaq's test symbols, and the rest between a trading halt's end and the reopening auction, for at most \n{longest_ms_b}\,ms. Of the
 executions against displayed orders, \n{at_best_a} on the first day and \n{at_best_b} on the second are at the best price, and \n{front_a} and \n{front_b} are at the front of its queue. In a sample of \n{queue_stocks} stocks a day, an order that was skipped traded in the same nanosecond in \n{same_ns_a} and \n{same_ns_b} of cases, which suggests one large trade reported out of queue order. The rest is unexplained.
 
 The whole first day is decompressed, rebuilt and checked in \n{check_s_a} seconds on a desktop computer. Order numbers on Nasdaq are nearly sequential, so a paged array indexed by order number, with price levels in a sorted array, processes
-\n{best_mps} million messages a second against \n{std_mps} million for a hash map with a balanced tree (Table~\ref{tab:bench}).
+\n{best_mps} million messages a second, against \n{link_mps} million for the usual textbook design, a hash map of orders linked to a tree of prices (Table~\ref{tab:bench}). The lead was \n{speedup_low} to \n{speedup_high} times in \n{lead_runs} runs; the speed of a single design differed by up to \n{rerun_mps} over the day.
 
 \begin{table}[ht]\centering\small
 \caption{Speed of parsing alone and of parsing plus each book design. \n{bench_m} million messages from 09:30 to \n{bench_until} on the first day, held in memory; median and range of \n{reps} repetitions. AMD Ryzen 7 5800X under WSL2, one pinned core. Latency
@@ -133,7 +133,7 @@ All \n{runs} combinations of day, strategy, fill model and latency lose money, a
 10\,ms to 10\,\textmu s improves the joining maker's result by \n{join_faster_a} and \n{join_faster_b} (B3) and the other's by \n{as_faster_a} and \n{as_faster_b} (B4), both with Holm-corrected $p$ \n{p_b3}. It reduces losses and does not remove them. This depends on the fill model: with optimistic fills on the first day, the joining maker loses \$37,051 more at 10\,\textmu s than at 10\,ms. The reason for the losses is the same as in Section~4: on the first day the joining maker earns \n{join_edge_a} a share at
 the fill and \n{join_rebate_a} in rebate, after which the mid moves \n{join_after_a} against it within a second.
 
-The three models bound which trades would have reached the quote, not the profit. When the average fill loses, a model with fewer fills can lose less. The queue model gives no fill when a hidden order trades at the maker's price, although displayed orders rank ahead of hidden ones. Changing that rule moves the results by at most \$3,196, and every run still loses.
+The three models bound which trades would have reached the quote, not the profit. When the average fill loses, a model with fewer fills can lose less. The queue model gives no fill when a hidden order trades at the maker's price, although displayed orders rank ahead of hidden ones. In two separate trials of a corrected rule, no total moved by as much as \$5,000, and every run still lost.
 
 \begin{table}[ht]\centering\small
 \caption{Profit after fees in thousands of dollars, 100 stocks, by fill model.}\label{tab:backtest}

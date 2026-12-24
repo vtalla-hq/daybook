@@ -394,6 +394,10 @@ TEST_CASE("a gzipped, a multi-member gzipped and a plain file give the same stre
     CHECK(run(write("cut.gz", std::span(gz).first(gz.size() / 2))).second.truncated);
     CHECK(run(write("cut", all.first(all.size() - 1))).second.truncated);
     CHECK(run(write("empty", all.first(0))).second.messages == 0);
+    CHECK_THROWS_AS(require_whole_day(plain), std::runtime_error);  // whole messages, but the feed never said it was finished
+    Encoder ended;
+    ended.begin('S', 0, 1).chr('C').end();
+    CHECK_NOTHROW(require_whole_day(run(write("ended", ended.out)).second));
 
     auto corrupt = gz;
     for (std::size_t i = corrupt.size() / 2; i < corrupt.size() / 2 + 64; ++i) corrupt[i] = std::byte{0xAA};

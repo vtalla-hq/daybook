@@ -36,25 +36,26 @@ The feed is a list of {{messages_m}} million messages over the two days. One los
 | Trades at an order's own price in continuous trading that hit the best price | {{at_best_a}} | {{at_best_b}} |
 
 A second, deliberately plain book in Python ([scripts/reference.py](scripts/reference.py)), written from Nasdaq's specification, gives identical output for the
-{{reference_days}} stock-days compared, over {{reference_changes}} changes of the best price: every price level, the order of every queue, and the time of every change. The parser and book also pass their tests under
-AddressSanitizer and UBSan, and are fuzzed.
+{{reference_days}} stock-days compared. Every ten minutes that means every price level and every order in its place in the queue; in between, all {{reference_changes}} changes of the best price or its size, with their times.
+A separate AI review wrote a third book and compared it after every message, including the order of each queue: no difference in 56.6 million messages. The parser and book also pass their tests under
+AddressSanitizer and UBSan, and are fuzzed (the book only with small order numbers).
 
 About 0.2% of trades hit an order that was not first in its queue. In a sample of {{queue_stocks}} stocks a day, the order that was skipped usually traded in the very same nanosecond ({{same_ns_a}} and {{same_ns_b}} of
 cases), so most of this looks like one large trade reported out of queue order. I have not explained the rest.
 
 ## How fast is it?
 
-![Speed of six book designs](figures/bench.png)
+![Speed of seven book designs](figures/bench.png)
 
-The textbook design, a hash map of orders and a tree of prices, handles {{std_mps}} million messages a second. An array indexed by order number plus a sorted
-array of prices handles {{best_mps}} million, because Nasdaq's order numbers are nearly sequential and most activity is near the best price. A whole day, decompressed, rebuilt and
+The usual textbook design, a hash map of orders linked to a tree of prices, handles {{link_mps}} million messages a second. An array indexed by order number plus a sorted
+array of prices handles {{best_mps}} million, {{speedup}} times as many, because Nasdaq's order numbers are nearly sequential and most activity is near the best price. A whole day, decompressed, rebuilt and
 checked, takes {{check_s_a}} seconds.
 
 {{table_bench}}
 
 Measured on a Ryzen 7 5800X desktop under WSL2, not a tuned server: one pinned core, {{bench_m}} million messages from 09:30 to {{bench_until}} held in memory, {{reps}} repetitions.
 Decompression ({{inflate}} MB/s) runs on its own thread and is not included. Latencies include about {{timer_ns}} ns for reading the clock, and the operating system
-adds a tail this setup cannot remove: a second run gave the same speeds within {{rerun_mps}}, but tail latencies up to {{rerun_tail}} times different. This is a research tool, not trading infrastructure. [DESIGN.md](DESIGN.md) has the method and the full-day comparison.
+adds a tail this setup cannot remove. Trust the ratios more than the speeds: over {{bench_runs}} runs on one day, the speed of a design differed by up to {{rerun_mps}} and the tail latencies by up to {{rerun_tail}} times. The lead over the textbook design was {{speedup_low}} to {{speedup_high}} times in the {{lead_runs}} runs that included it. This is a research tool, not trading infrastructure. [DESIGN.md](DESIGN.md) has the method and the full-day comparison.
 
 ## What the market makers lost
 
@@ -69,7 +70,7 @@ Even a high-volume rebate of $0.0029 leaves every run at a loss. These are two t
 
 ## Run it
 
-Needs Linux or WSL, CMake 3.24+, a C++20 compiler and Python 3.12+. Developed with GCC 15.2.
+Needs Linux or WSL, CMake 3.24+, a C++20 compiler and Python 3.12+ with venv (`python3-venv` on Ubuntu). Developed with GCC 15.2.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
@@ -107,7 +108,7 @@ generally fee-liable. So the repository holds only statistics over many stocks, 
 - A few stocks dominate: AAPL is 30% of the 2019 loss, and the largest five are 57% and 43%.
 - With optimistic fills, the simple maker lost $37,051 more when faster in 2019, so "faster is better" depends on the fill model.
 - Losing during a jump is partly true by definition, since a jump is a moment when resting orders were at bad prices. The size and timing are the finding.
-- The simulated maker is not in the real market. In-flight orders let its position reach {{max_position}} shares against a limit of 500.
+- The simulated maker is not in the real market. Its limit of 500 shares counts only shares it already holds, so orders in flight let it reach {{max_position}}.
 - The rebate is Nasdaq's current [base rate](https://www.nasdaqtrader.com/Trader.aspx?id=PriceListTrading2) ($0.0018, or $0.0013 for Nasdaq-listed stocks), applied to both days.
   I did not find the 2019 base rate. The $0.0029 credit is from a [January 2020 filing](https://www.govinfo.gov/content/pkg/FR-2020-01-08/html/2020-00060.htm); a [May 2019 filing](https://www.govinfo.gov/content/pkg/FR-2019-05-21/html/2019-10508.htm) mentions one of $0.0030.
 - Nasdaq publishes no checksums I could open, so the files were checked only for a complete, valid gzip stream.
@@ -115,4 +116,4 @@ generally fee-liable. So the repository holds only statistics over many stocks, 
 ## How it was made
 
 Built with Claude Code, an AI coding tool, which did most of the work: the code, the analysis and the paper. A separate AI review recomputed the headline
-results with its own code ([research/independent_check.cpp](research/independent_check.cpp)), which is where the figures over all first moves come from.
+results with its own code ([research/independent_check.cpp](research/independent_check.cpp)), which is where the figures over all first moves come from. Another planted 28 bugs in the code; the tests missed 18 at first and now catch them all.

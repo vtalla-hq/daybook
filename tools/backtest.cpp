@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "backtest.hpp"
+#include "calibrate.hpp"
 #include "jumps.hpp"
 #include "source.hpp"
 
@@ -22,44 +23,6 @@ namespace {
 
 constexpr std::array<std::uint64_t, 4> kLatencies = {10'000, 100'000, 1'000'000, 10'000'000};
 constexpr std::array<const char*, 3> kFills = {"optimistic", "queue", "pessimistic"};
-
-struct Calibration {
-    double spread = 0;    // average, ticks
-    double variance = 0;  // of one-second mid changes, ticks^2
-    double distance = 0;  // average distance of executions from the mid, ticks
-    bool nasdaq_listed = false;
-};
-
-Calibration calibrate(std::span<const std::byte> data, std::span<const jumps::Quote> q) {
-    const std::uint64_t from = clock_time(9, 45), to = clock_time(10, 0);
-    Calibration c;
-    c.spread = jumps::mean_spread(q, from, to).value_or(0) / kTick;
-    double last = 0;
-    int n = 0;
-    for (std::uint64_t t = from; t <= to; t += kSecond) {
-        const jumps::Quote* x = jumps::quote_at(q, t);
-        if (x == nullptr) continue;
-        const double mid = static_cast<double>(x->mid2()) / 2 / kTick;
-        if (last != 0) c.variance += (mid - last) * (mid - last), ++n;
-        last = mid;
-    }
-    if (n > 0) c.variance /= n;
-    double shares = 0;
-    Book<> book;
-    static_cast<void>(itch::parse_frames(data, [&]<class M>(const M& m) {
-        if constexpr (std::same_as<M, itch::StockDirectory>)
-            c.nasdaq_listed = m.market_category() == 'Q' || m.market_category() == 'G' || m.market_category() == 'S';
-        if (m.timestamp() >= to) return;
-        const Change change = apply(book, m);
-        if (change.kind != Change::Kind::Execute || m.timestamp() < from) return;
-        const jumps::Quote* x = jumps::quote_at(q, m.timestamp() - 1);
-        if (x == nullptr) return;
-        c.distance += std::abs(static_cast<double>(change.price) - static_cast<double>(x->mid2()) / 2) / kTick * change.shares;
-        shares += change.shares;
-    }));
-    if (shares > 0) c.distance /= shares;
-    return c;
-}
 
 std::string run_symbol(const std::string& dir, const std::string& symbol, std::uint64_t from, std::uint64_t to, std::string& equity) {
     std::vector<std::byte> data(std::filesystem::file_size(dir + "/" + symbol + ".itch"));
@@ -74,7 +37,7 @@ std::string run_symbol(const std::string& dir, const std::string& symbol, std::u
     Settings s;
     s.from = from;
     s.to = to;
-    s.rebate = cal.nasdaq_listed ? 0.0013 : 0.0018;
+    s.rebate = cal.rebate();
     // gamma makes a full position shift the quotes by one average spread; k is one over the usual distance of a trade from the mid.
     const double tau = 60, lots = static_cast<double>(s.max_position) / static_cast<double>(s.size);
     const double gamma = cal.spread / (cal.variance * tau * lots), k = 1 / cal.distance;

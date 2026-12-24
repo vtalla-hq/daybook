@@ -150,16 +150,20 @@ def collect():
     tables["backtest"] = (["Strategy", "Latency", "2019 optimistic", "queue", "pessimistic", "2025 optimistic", "queue", "pessimistic"], rows, "llrrrrrr")
 
     stages = {s["name"]: s for s in bench["stages"]}
-    for key, name in (("parse", "parse only"), ("std", "hash map + tree"), ("flat", "flat hash + sorted array"), ("best", "paged array + sorted array")):
+    for key, name in (("parse", "parse only"), ("std", "hash map + tree"), ("link", "hash map + tree, orders linked to levels"), ("flat", "flat hash + sorted array"), ("best", "paged array + sorted array")):
         s = stages[name]
         n |= {f"{key}_mps": f"{s['mps']:.0f}" if s["mps"] > 20 else f"{s['mps']:.1f}", f"{key}_p50": f"{s['p50']:.0f}", f"{key}_p99": f"{s['p99']:,.0f}", f"{key}_p999": f"{s['p999']:,.0f}"}
-    n |= {"speedup": f"{stages['paged array + sorted array']['mps'] / stages['hash map + tree']['mps']:.1f}", "inflate": f"{bench['inflate_mb_per_s']:.0f}",
+    n |= {"speedup_plain": f"{stages['paged array + sorted array']['mps'] / stages['hash map + tree']['mps']:.1f}", "inflate": f"{bench['inflate_mb_per_s']:.0f}",
           "inflate_s_a": f"{load('check_' + DAYS['a'])['bytes'] / 1e6 / bench['inflate_mb_per_s']:.0f}",
           "bench_m": f"{bench['timed_messages'] / 1e6:.1f}", "timer_ns": f"{bench['timer_overhead_ns_p50']:.0f}", "reps": str(bench["reps"]),
           "bench_until": f"{int(bench['last_time_ns'] // 3.6e12):02d}:{int(bench['last_time_ns'] // 6e10) % 60:02d}"}
     assert max(stages.values(), key=lambda s: s["mps"] if s["name"] != "parse only" else 0)["name"] == "paged array + sorted array"
-    # A second full run, kept to show how repeatable the first one is.
-    pairs = [(stages[s["name"]], s) for s in load("bench_rerun")["stages"] if s["name"] != "parse only"]
+    # The same benchmark at other times of the day, kept to show how repeatable it is. The two early runs came before the textbook design was added.
+    runs = [bench, load("bench_2"), load("bench_3")]
+    early = [load("bench_early1"), load("bench_early2")]
+    leads = [mps["paged array + sorted array"] / mps["hash map + tree, orders linked to levels"] for mps in ({s["name"]: s["mps"] for s in r["stages"]} for r in runs)]
+    n |= {"speedup": f"{leads[0]:.1f}", "speedup_low": f"{min(leads):.1f}", "speedup_high": f"{max(leads):.1f}", "bench_runs": {5: "five"}[len(runs + early)], "lead_runs": {3: "three"}[len(runs)]}
+    pairs = [(stages[s["name"]], s) for r in runs[1:] + early for s in r["stages"] if s["name"] != "parse only"]
     n["rerun_mps"] = f"{max(abs(b['mps'] / a['mps'] - 1) for a, b in pairs) * 100:.0f}%"
     n["rerun_tail"] = f"{max(max(a[k] / b[k], b[k] / a[k]) for a, b in pairs for k in ('p99', 'p999')):.1f}"
     rows = [[s["name"][0].upper() + s["name"][1:], f"{s['mps']:.1f}" if s["mps"] < 20 else f"{s['mps']:.0f}", f"{s['mps_min']:.1f}–{s['mps_max']:.1f}" if s["mps"] < 20 else f"{s['mps_min']:.0f}–{s['mps_max']:.0f}",

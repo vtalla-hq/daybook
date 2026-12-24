@@ -18,24 +18,31 @@ The file is decompressed in 1 MiB blocks on a second thread, through a ring of e
 Decompression alone runs at {{inflate}} MB/s, which would add about {{inflate_s_a}} seconds to the first day if it shared a thread with the book. *Rejected:* decompressing to disk first
 ({{gb_a}} and {{gb_b}} GB) and `mmap`, which is simpler but needs the space.
 
+A file that is cut short gives a wrong book with no other sign, so every tool stops with an error unless it has seen the feed's own end-of-messages event.
+
 ## The book
 
 Each order sits in a pool and is linked to its neighbours in the queue at its price. Cancelling an order in the middle of a queue is then constant time, and the
 queue order is always known, which the backtester needs. Prices are integers in 1/10,000 dollar, as in the feed. Two choices are template parameters, so they could be measured on
 real messages:
 
-**Finding an order by its number.** *Hash map:* `std::unordered_map`, the baseline. *Flat hash:* open addressing with linear probing; a delete shifts later entries back,
+**Finding an order by its number.** *Hash map:* `std::unordered_map`. *Flat hash:* open addressing with linear probing; a delete shifts later entries back,
 so there are no tombstones. *Paged array:* a two-level array indexed by the number itself, with empty pages recycled. This works only because Nasdaq's numbers are nearly sequential.
 
-**Keeping prices sorted.** *Tree:* `std::map`, the baseline. *Sorted array:* best price last, searched from the best end, so a typical insert moves only a few entries.
+**Keeping prices sorted.** *Tree:* `std::map`. *Sorted array:* best price last, searched from the best end, so a typical insert moves only a few entries.
+
+**The baseline.** The usual textbook book keeps, in every order, a pointer to its price level, so a cancel or an execution never searches the tree. That is a different layout, not a choice of
+template parameters, so it is written separately in [bench/textbook.hpp](bench/textbook.hpp), with its hash map sized in advance. A test checks that it reports the same changes as the main book. The plain "hash map + tree" row
+searches the tree every time and is slower than a careful textbook version, so the speedup is quoted against the linked one.
 
 {{table_bench}}
 
 *Method.* The feed of 2019-12-30 up to {{bench_until}} is held in memory. Messages before 09:30 fill each book untimed; the {{bench_m}} million after it are timed. The designs take
-turns within each of {{reps}} repetitions, so drift in the machine affects all of them. Latency is a separate pass that reads the CPU's time-stamp counter around each message with fences, which itself
+turns within each of {{reps}} repetitions, so drift in the machine affects all of them. Latency is a separate pass in each repetition, with percentiles over all of them together. It reads the CPU's time-stamp counter around each message with fences, which itself
 costs about {{timer_ns}} ns and stops the CPU from overlapping work between messages. That is why p50 is longer than the throughput suggests. The process is pinned to one core, but
 WSL2 is a virtual machine on a desktop that was running other programs, so read the p99.9 column as an upper bound. The repetitions vary noticeably (see the range).
-A second full run on the same day (`results/bench_rerun.json`) gave book speeds within {{rerun_mps}} of these, but p99 and p99.9 differed by up to {{rerun_tail}} times. The ranking by speed is reliable; the tails are not.
+The whole benchmark was run {{bench_runs}} times over one day (`results/bench*.json`; the textbook design was added for the last {{lead_runs}}). Speeds differed from the table by up to {{rerun_mps}}, p99 and p99.9 by up to {{rerun_tail}} times. The lead of the fastest design over the
+textbook one was {{speedup_low}} to {{speedup_high}} times. The absolute speeds are rough, and the tails say little.
 
 Those are the first minutes of trading. Over the whole day, with decompression on its own thread:
 
@@ -53,7 +60,9 @@ sequentially, the paged array would be the wrong choice, and a number too large 
   as the open and close, so it never looked during market hours. Fixed, it finds {{spells_a}} and {{spells_b}} spells. {{spells_test_a}} and {{spells_test_b}} are in Nasdaq's test symbols. The rest fall between
   the message that ends a halt and the reopening auction, when orders of both sides are already queued. None last longer than {{longest_ms_b}} ms.
 - **A second implementation.** `scripts/reference.py` was written from the specification, in another language, with no shared code and the simplest possible structures. At each sampled time it prints
-  every price level and a hash of each queue in order, plus a running hash of every change of the best price so far. That last one covers what happened between the samples.
+  every price level and a hash of the reference number and size of each order in its queue, oldest first, plus a running hash of every change of the best price so far. That last one covers what happened between the samples, ten minutes
+  apart on real data. Deeper levels are not compared between samples. For the real days it read files cut out by `tools/split`, so finding a symbol in the whole feed is compared only on the invented feed (`scripts/smoke.sh`).
+- **Halts on Nasdaq alone** (message `h`) are parsed but do not stop trading in a book here. Neither day has a single one.
 - **Trades as a test.** A trade should hit the best price and the front of its queue. At the best price: {{at_best_a}} on the first day, {{at_best_b}} on the second. {{front_a}} and {{front_b}} hit the front of the queue. In a
   sample of {{queue_stocks}} stocks a day (`scripts/queue_order.py`), the skipped order traded in the same nanosecond in {{same_ns_a}} and {{same_ns_b}} of cases, which looks like one large trade reported out of queue order. The rest is
   unexplained. For the backtest, this means the queue model is wrong about roughly one trade in 500.
@@ -84,14 +93,17 @@ The simulated maker is never in the real book. Its order is tracked beside it. W
 | A new opposite order at our price (it would have hit us) | fill | fill | no fill |
 | A new opposite order priced through ours | fill | fill | fill |
 
-(*) Displayed orders rank ahead of hidden ones, so this should be a fill. Changing it moves the results by at most $3,196, and all runs still lose. The rule was kept as planned.
+(*) Displayed orders rank ahead of hidden ones, so this should be a fill. Two separate trials of a corrected rule moved the total over 100 stocks by less than $5,000 in every run, and all runs still lost. That code is not in this repository. The rule was kept as planned.
 
 - **Latency** is the time from a market event to our change taking effect. Until then the old quote can still be hit. A quote that would trade on arrival is refused (post-only).
 - **The bracket is on fills, not on profit.** When the average fill loses money, a model with fewer fills can lose less. "Pessimistic" is therefore not always the worst result.
+- **What the tests catch.** A review planted 28 bugs one at a time, and the first tests missed 18 of them, including sells that paid cash. Tests were added for each rule: selling, halts, crosses, replaced orders, fees, calibration. Now all 28
+  are caught, and 8 more. The invented feed's 144 backtests are also compared with saved results (`tests/expected_backtest.json`).
 - **No look-ahead.** A strategy sees only the state after the latest message. A test gives it two different futures after a cut and requires that everything it was shown before the cut is identical.
 - **Nobody reacts to us.** That is reasonable only for small orders, so quotes are 100 shares.
 - **Settings** come from 09:45 to 10:00 of the same stock and are never tuned on results. *Rejected:* searching for the best risk aversion, which on two days would only find luck.
-- **The position limit is checked when a quote is sent,** as a real trader would. Orders in flight can carry it past 500 shares; the largest was {{max_position}}.
+- **The position limit counts only shares already held.** A real risk check would also count orders that are resting or in flight. So the position can pass 500 shares; the largest was {{max_position}}. In a trial with a hard limit
+  (20 stocks, 2019, queue model) no total changed by more than $146.
 
 ## Fees
 

@@ -81,7 +81,7 @@ struct AvellanedaStoikov {
         const double d = risk / 2 + std::log1p(gamma / k) / gamma;
         const auto bid = static_cast<std::int64_t>(std::floor(r - d + 1e-9)) * kTick;
         const auto ask = static_cast<std::int64_t>(std::ceil(r + d - 1e-9)) * kTick;
-        return {std::clamp<std::int64_t>(bid, kTick, m.ask - kTick), std::max(ask, m.bid + kTick)};  // stay passive
+        return {std::clamp<std::int64_t>(bid, kTick, std::max(kTick, m.ask - kTick)), std::max(ask, m.bid + kTick)};  // stay passive
     }
 };
 

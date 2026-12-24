@@ -2,6 +2,7 @@
 
 #include <zlib-ng.h>
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace daybook {
@@ -32,8 +33,21 @@ ByteSource::ByteSource(const std::string& path)
 ByteSource::~ByteSource() = default;
 
 std::size_t ByteSource::read(std::span<std::byte> out) {
-    if (!inflater_) return std::fread(out.data(), 1, out.size(), file_.get());
+    if (!inflater_) {
+        const std::size_t n = std::fread(out.data(), 1, out.size(), file_.get());
+        if (std::ferror(file_.get())) throw std::runtime_error("read failed");
+        return n;
+    }
+    std::size_t done = 0;
+    while (done < out.size()) {  // zlib counts in 32 bits
+        const std::size_t want = std::min(out.size() - done, std::size_t{1} << 30), got = inflate(out.subspan(done, want));
+        done += got;
+        if (got < want) break;
+    }
+    return done;
+}
 
+std::size_t ByteSource::inflate(std::span<std::byte> out) {
     zng_stream& z = inflater_->z;
     z.next_out = reinterpret_cast<std::uint8_t*>(out.data());
     z.avail_out = static_cast<std::uint32_t>(out.size());
@@ -41,6 +55,7 @@ std::size_t ByteSource::read(std::span<std::byte> out) {
         if (z.avail_in == 0) {
             z.next_in = reinterpret_cast<std::uint8_t*>(in_.data());
             z.avail_in = static_cast<std::uint32_t>(std::fread(in_.data(), 1, in_.size(), file_.get()));
+            if (std::ferror(file_.get())) throw std::runtime_error("read failed");
             if (z.avail_in == 0) {
                 truncated_ = !inflater_->done;
                 break;

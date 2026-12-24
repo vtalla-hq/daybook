@@ -52,7 +52,8 @@ int main(int argc, char** argv) try {
             std::fprintf(stderr, "not in the directory: %s\n", o.symbol.c_str());
             ++missing;
         }
-    std::printf("%llu messages read%s\n", static_cast<unsigned long long>(r.messages), r.truncated ? " (file is truncated)" : "");
+    std::printf("%llu messages read\n", static_cast<unsigned long long>(r.messages));
+    require_whole_day(r);
     return missing == 0 ? 0 : 1;
 } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());

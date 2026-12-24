@@ -39,7 +39,7 @@ if [[ -n $data ]]; then
   done
   python3 scripts/queue_order.py results/queue_order.json 2019-12-30=work/2019-12-30/sym=research/study_2019-12-30.txt 2025-11-28=work/2025-11-28/sym=research/study_2025-11-28.txt
   echo "== benchmark: close other programs first"
-  $build/bench "$data/12302019.NASDAQ_ITCH50.gz" 420 5 > results/bench.json
+  for run in bench bench_2 bench_3; do $build/bench "$data/12302019.NASDAQ_ITCH50.gz" 420 5 > results/$run.json; done
   $build/full_day "$data/12302019.NASDAQ_ITCH50.gz" 3 > results/full_day.json
 fi
 

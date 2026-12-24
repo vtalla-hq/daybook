@@ -151,3 +151,27 @@ TEST_CASE("detection does not look ahead: cutting the tape never changes an earl
     }
     CHECK(measure(t.e.out, q, clocks, p).size() == clocks.size());
 }
+
+TEST_CASE("an order that arrives at the clock itself was not resting, and shares printed in a cross are not a loss") {
+    Tape t;
+    t.add(clock_time(9, 31), 'B', 500, 100'000);
+    const Ref old = t.add(clock_time(9, 31), 'S', 300, 100'100);
+    t.add(clock_time(9, 31), 'S', 1000, 101'000);
+    const Ref same = t.add(T0, 'S', 50, 100'100);
+    t.exec(T0 + 20, same, 50);
+    t.exec_at(T0 + 30, old, 70, 100'100, 'N');
+    t.exec_at(T0 + 40, old, 40, 100'100);
+    t.add(T0 + 5 * kSecond, 'B', 1, 1);
+    const Clock c[] = {{T0, 1, 0}};
+    CHECK(measure(t.e.out, quotes(t.e.out), c, Params{})[0].shares[16] == 40);
+}
+
+TEST_CASE("there is no quote after the market closes") {
+    Tape t;
+    t.add(clock_time(9, 31), 'B', 500, 100'000);
+    t.add(clock_time(9, 31), 'S', 300, 100'100);
+    t.event(clock_time(13, 0), 'M');
+    const auto q = quotes(t.e.out);
+    CHECK(quote_at(q, clock_time(13, 0) - 1) != nullptr);
+    CHECK(quote_at(q, clock_time(13, 0)) == nullptr);
+}

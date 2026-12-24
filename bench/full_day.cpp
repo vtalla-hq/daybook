@@ -31,6 +31,7 @@ void run(const char* path, Result& out) {
     const auto begin = std::chrono::steady_clock::now();
     const StreamResult r = stream_messages(src, [&](const auto& m) { static_cast<void>(apply(*book, m)); });
     out.seconds.push_back(std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count());
+    require_whole_day(r);
     if (book->errors().total() != 0) throw std::runtime_error("book errors");
     out.messages = r.messages;
     out.index_bytes = book->ref_index().bytes();

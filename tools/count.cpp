@@ -25,6 +25,7 @@ int main(int argc, char** argv) try {
                 static_cast<unsigned long long>(r.messages), static_cast<unsigned long long>(r.bytes),
                 static_cast<unsigned long long>(r.unknown), static_cast<unsigned long long>(r.bad_length),
                 static_cast<unsigned long long>(backwards), r.truncated);
+    daybook::require_whole_day(r);
     return r.unknown + r.bad_length + backwards == 0 ? 0 : 1;
 } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());

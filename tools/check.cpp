@@ -164,6 +164,7 @@ int main(int argc, char** argv) try {
     std::printf("  \"seconds\": %.1f,\n  \"unexplained_spells\": [", seconds);  // decompress, parse, rebuild and check
     for (std::size_t i = 0; i < c->examples.size(); ++i) std::printf("%s\"%s\"", i ? ", " : "", c->examples[i].c_str());
     std::printf("]\n}\n");
+    require_whole_day(r);
     return 0;
 } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());

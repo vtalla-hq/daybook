@@ -2,6 +2,7 @@
 // Read an ITCH file, gzipped or not, as a stream. Memory use is one fixed buffer however large the file is.
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #include <memory>
 #include <semaphore>
 #include <span>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -27,7 +29,7 @@ public:
     ByteSource& operator=(const ByteSource&) = delete;
 
     // Fill as much of `out` as possible. Returns the number of bytes written; 0 means the end.
-    // Throws std::runtime_error on corrupt gzip data.
+    // Throws std::runtime_error on corrupt gzip data or a failed read.
     std::size_t read(std::span<std::byte> out);
 
     // True once the input ended in the middle of a gzip stream, as a partly downloaded file does.
@@ -35,6 +37,7 @@ public:
 
 private:
     struct Inflater;
+    std::size_t inflate(std::span<std::byte> out);
     std::unique_ptr<std::FILE, int (*)(std::FILE*)> file_;
     std::unique_ptr<Inflater> inflater_;  // null for a plain file
     std::vector<std::byte> in_;
@@ -116,7 +119,13 @@ struct StreamResult {
     std::uint64_t bad_length = 0;
     bool end_of_session = false;
     bool truncated = false;  // gzip stream or last message incomplete
+    bool complete = false;   // saw the feed's own end-of-messages event, so nothing is missing at the end
 };
+
+// A partly downloaded file gives a wrong book without any other sign, so the tools stop here instead of printing a result.
+inline void require_whole_day(const StreamResult& r) {
+    if (r.truncated || !r.complete) throw std::runtime_error("the file stops before the end of the day: it is cut short");
+}
 
 // Feed every message in the file to `handler`. `keep_going()` is asked between buffers, so callers can stop early.
 template <class H, class KeepGoing>
@@ -131,7 +140,10 @@ StreamResult stream_messages(ByteSource& source, H&& handler, KeepGoing&& keep_g
         if (got == 0) break;
         held += got;
         total.bytes += got;
-        const itch::FrameResult r = itch::parse_frames(std::span<const std::byte>(buf.data(), held), handler);
+        const itch::FrameResult r = itch::parse_frames(std::span<const std::byte>(buf.data(), held), [&]<class M>(const M& m) {
+            if constexpr (std::same_as<M, itch::SystemEvent>) total.complete |= m.event() == 'C';
+            handler(m);
+        });
         total.messages += r.messages;
         total.unknown += r.unknown;
         total.bad_length += r.bad_length;

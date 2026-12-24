@@ -71,7 +71,7 @@ class Book:
             for price in sorted(self.prices[side], reverse=side == "B"):
                 h = FNV_START
                 for ref in self.prices[side][price]:
-                    h = fnv(h, self.orders[ref][2])
+                    h = fnv(fnv(h, ref), self.orders[ref][2])
                 print(f"{self.symbol} {time} {side} {price} {self.depth(side, price)} {len(self.prices[side][price])} {h:016x}")
 
 

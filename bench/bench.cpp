@@ -2,7 +2,8 @@
 //
 // The first MEGABYTES of the decompressed feed go into memory. Messages before 09:30 warm each book up, untimed; the rest
 // are timed. Stages are measured separately: decompression, parsing alone, then parsing plus each book design. Latency
-// is a second pass that reads the CPU's time-stamp counter around every message, so it includes the cost of reading it.
+// is a separate pass in each repetition that reads the CPU's time-stamp counter around every message, so it includes the
+// cost of reading it. Its percentiles are over the messages of all repetitions together.
 #include <sched.h>
 #include <x86intrin.h>
 
@@ -20,6 +21,7 @@
 #include "book.hpp"
 #include "session.hpp"
 #include "source.hpp"
+#include "textbook.hpp"
 
 using namespace daybook;
 using Clock = std::chrono::steady_clock;
@@ -161,7 +163,11 @@ int main(int argc, char** argv) try {
             ByteSource src(argv[1]);
             const auto a = Clock::now();
             std::size_t done = 0;
-            while (done < size / 4) done += src.read(buf);
+            while (done < size / 4) {
+                const std::size_t n = src.read(buf);
+                if (n == 0) throw std::runtime_error("the file is smaller than MEGABYTES / 4");
+                done += n;
+            }
             if (i >= 0) inflate.push_back(static_cast<double>(done) / seconds(a, Clock::now()) / 1e6);
         }
     }
@@ -201,6 +207,7 @@ int main(int argc, char** argv) try {
     };
     const Design designs[] = {
         {"hash map + tree", run_book<Book<StdIndex, MapLevels>>},
+        {"hash map + tree, orders linked to levels", run_book<Textbook>},
         {"flat hash + tree", run_book<Book<FlatIndex, MapLevels>>},
         {"flat hash + sorted array", run_book<Book<FlatIndex, VecLevels>>},
         {"paged array + tree", run_book<Book<PagedIndex<>, MapLevels>>},
@@ -208,18 +215,16 @@ int main(int argc, char** argv) try {
         {"paged array (64 slots) + sorted array", run_book<Book<PagedIndex<6>, VecLevels>>},
     };
     std::vector<Result> books;
+    std::vector<Histogram> latency(std::size(designs));
     for (const Design& d : designs) books.push_back({.name = d.name, .mps = {}, .ns = {}});
     // Interleave repetitions, so slow drift in the machine hits every design equally.
     for (int i = 0; i < reps; ++i)
         for (std::size_t d = 0; d < books.size(); ++d) {
             books[d].mps.push_back(designs[d].run(in, nullptr));
+            designs[d].run(in, &latency[d]);
             std::fprintf(stderr, "%s: %.2f M messages/s\n", designs[d].name, books[d].mps.back());
         }
-    for (std::size_t d = 0; d < books.size(); ++d) {
-        Histogram h;
-        designs[d].run(in, &h);
-        books[d].ns = summary(h, per_ns);
-    }
+    for (std::size_t d = 0; d < books.size(); ++d) books[d].ns = summary(latency[d], per_ns);
     results.insert(results.end(), books.begin(), books.end());
 
     std::printf("{\n  \"compiler\": \"%s\",\n  \"native\": %d,\n  \"pinned\": %d,\n  \"reps\": %d,\n", COMPILER, NATIVE_BUILD, pinned, reps);

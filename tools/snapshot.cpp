@@ -35,6 +35,7 @@ struct Snapshots {
     std::vector<std::string> wanted;
     std::vector<std::uint16_t> locates;
     Book<> book;
+    std::vector<Ref> refs;  // by pool slot: the reference number of the order there
 
     void print(std::uint64_t time) {
         for (const std::uint16_t loc : locates) {
@@ -43,7 +44,7 @@ struct Snapshots {
             for (const Side side : {Side::Buy, Side::Sell})
                 book.levels(loc, side).for_each([&](const Level& l) {
                     std::uint64_t h = kFnvStart;
-                    for (Slot s = l.head; s != kNone; s = book.at(s).next) h = fnv(h, book.at(s).shares);  // queue order
+                    for (Slot s = l.head; s != kNone; s = book.at(s).next) h = fnv(fnv(h, refs[s]), book.at(s).shares);  // oldest first
                     std::printf("%s %" PRIu64 " %c %u %" PRIu64 " %u %016" PRIx64 "\n", t.symbol.c_str(), time,
                                 side == Side::Buy ? 'B' : 'S', to_price(side, l.key), l.shares, l.orders, h);
                     return true;
@@ -64,7 +65,16 @@ struct Snapshots {
                     locates.push_back(m.locate());
                 }
         if (!tracked[m.locate()]) return;
-        if (apply(book, m).kind == Change::Kind::None) return;
+        const Change c = apply(book, m);
+        if (c.kind == Change::Kind::None) return;
+        if (c.kind == Change::Kind::Add || c.kind == Change::Kind::Replace) {
+            Ref ref = 0;
+            if constexpr (requires { m.new_ref(); }) ref = m.new_ref();
+            else if constexpr (requires { m.side(); }) ref = m.ref();
+            const Slot slot = book.slot_of(ref);
+            if (slot >= refs.size()) refs.resize(slot + 1);
+            refs[slot] = ref;
+        }
         Tracked& t = *tracked[m.locate()];
         std::uint64_t now[4] = {};
         for (const Side side : {Side::Buy, Side::Sell})
@@ -91,8 +101,9 @@ int main(int argc, char** argv) try {
     Snapshots s(step);
     for (int i = 3; i < argc; ++i) s.wanted.emplace_back(argv[i]);
     ByteSource src(argv[1]);
-    static_cast<void>(stream_messages(src, s));
+    const StreamResult r = stream_messages(src, s);
     s.print(s.next);
+    require_whole_day(r);
     if (s.locates.size() != s.wanted.size()) throw std::runtime_error("some symbols are not in the directory");
     return 0;
 } catch (const std::exception& e) {

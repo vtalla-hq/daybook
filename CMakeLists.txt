@@ -68,12 +68,18 @@ foreach(name count check split snapshot jumps backtest synth viewer_export)
   target_link_libraries(${name} daybook)
 endforeach()
 
+target_include_directories(test_book PRIVATE bench)
+
 add_executable(bench bench/bench.cpp)
 target_link_libraries(bench daybook)
 add_executable(full_day bench/full_day.cpp)
 target_link_libraries(full_day daybook)
 target_compile_definitions(bench PRIVATE COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
   NATIVE_BUILD=$<BOOL:${NATIVE}>)
+
+# Written by a reviewer in another style and kept as it was, so without our warnings.
+add_executable(independent_check research/independent_check.cpp)
+target_compile_options(independent_check PRIVATE -w)
 
 if(FUZZ)
   add_custom_target(fuzzers)

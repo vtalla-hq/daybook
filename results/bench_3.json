@@ -1,0 +1,23 @@
+{
+  "compiler": "GNU 15.2.0",
+  "native": 0,
+  "pinned": 1,
+  "reps": 5,
+  "timed_messages": 6576238,
+  "warm_bytes": 226690229,
+  "timed_bytes": 213711690,
+  "last_time_ns": 34515871610159,
+  "inflate_mb_per_s": 795.8,
+  "tsc_per_ns": 3.7929,
+  "timer_overhead_ns_p50": 20.0,
+  "stages": [
+    {"name": "parse only", "mps": 168.09, "mps_min": 165.37, "mps_max": 168.83, "p50": 0, "p90": 0, "p99": 0, "p999": 0, "max": 0},
+    {"name": "hash map + tree", "mps": 2.76, "mps_min": 2.69, "mps_max": 2.79, "p50": 301, "p90": 691, "p99": 1232, "p999": 2143, "max": 113917674},
+    {"name": "hash map + tree, orders linked to levels", "mps": 3.95, "mps_min": 3.88, "mps_max": 4.09, "p50": 210, "p90": 551, "p99": 1002, "p999": 1417, "max": 1030648},
+    {"name": "flat hash + tree", "mps": 3.90, "mps_min": 3.74, "mps_max": 4.00, "p50": 190, "p90": 491, "p99": 942, "p999": 1535, "max": 54607211},
+    {"name": "flat hash + sorted array", "mps": 6.11, "mps_min": 5.93, "mps_max": 6.25, "p50": 140, "p90": 291, "p99": 541, "p999": 972, "max": 46556820},
+    {"name": "paged array + tree", "mps": 4.90, "mps_min": 4.80, "mps_max": 5.11, "p50": 150, "p90": 451, "p99": 902, "p999": 1451, "max": 9917557},
+    {"name": "paged array + sorted array", "mps": 9.30, "mps_min": 9.23, "mps_max": 9.57, "p50": 90, "p90": 240, "p99": 491, "p999": 862, "max": 8259350},
+    {"name": "paged array (64 slots) + sorted array", "mps": 8.78, "mps_min": 8.70, "mps_max": 8.79, "p50": 100, "p90": 260, "p99": 531, "p999": 902, "max": 8335542}
+  ]
+}
