@@ -98,7 +98,7 @@ scripts/reproduce.sh /path/to/data  # the same, after recomputing every result f
 The second form needs two free files from [Nasdaq's sample directory](https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/): `12302019.NASDAQ_ITCH50.gz` (3.5 GB) and
 `S112825-v50.txt.gz` (4.7 GB). They are read compressed and never loaded whole.
 
-[viewer/index.html](viewer/index.html) replays 90 seconds of a book with a market maker in it. Open it in a browser; it needs no server and uses **invented data**.
+The [viewer](https://daybook-theta-snowy.vercel.app) replays 90 seconds of a book with a market maker in it, on **invented data**. [viewer/index.html](viewer/index.html) also opens without a server.
 
 | Path | What it is |
 |---|---|
