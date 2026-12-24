@@ -57,6 +57,28 @@ std::array<Result, 3> run_all(const Tape& tape, Quotes q, std::uint64_t latency 
     return {makers[0].result(), makers[1].result(), makers[2].result()};
 }
 
+// A drifting two-sided book with trades, cancels and quote changes. After `cut` the random numbers come from another seed.
+Tape busy_market(std::uint64_t cut, unsigned future_seed) {
+    Tape t;
+    std::mt19937 rng(8), other(future_seed);
+    Price base = 500'000;
+    Ref bid = t.add(clock_time(9, 31), 'B', 400, base), ask = t.add(clock_time(9, 31), 'S', 400, base + 200);
+    std::uint64_t now = clock_time(10, 0);
+    while (now < clock_time(10, 40)) {
+        auto& r = now > cut ? other : rng;
+        now += 1 + r() % (r() % 2 == 0 ? 400 * kMs : kMs);  // quiet spells and bursts
+        switch (r() % 5) {
+            case 0: base += 100; ask = t.move(now, ask, base + 200); bid = t.move(now + 1, bid, base); break;
+            case 1: base -= 100; bid = t.move(now, bid, base); ask = t.move(now + 1, ask, base + 200); break;
+            case 2: { const Ref b = t.add(now, 'B', 100, base); t.exec(now + 1, b, 100); break; }
+            case 3: { const Ref a = t.add(now, 'S', 100, base + 200); t.exec(now + 1, a, 100); break; }
+            default: t.del(now + 1, t.add(now, 'B', 50, base - 100));
+        }
+        now += 2;
+    }
+    return t;
+}
+
 }  // namespace
 
 TEST_CASE("queue position: orders ahead trade first, orders behind mean it was our turn") {
@@ -180,28 +202,40 @@ TEST_CASE("Avellaneda-Stoikov: skews against its position, widens with risk, nev
     CHECK(quote(0.5, -500).bid < 1'000'600);
 }
 
-TEST_CASE("no look-ahead: everything before a cut is the same when the future is removed or replaced") {
-    // A busy random market: a drifting two-sided book with trades, cancels and quote changes.
-    const auto build = [](std::uint64_t cut, unsigned future_seed) {
-        Tape t;
-        std::mt19937 rng(8), other(future_seed);
-        Price base = 500'000;
-        Ref bid = t.add(clock_time(9, 31), 'B', 400, base), ask = t.add(clock_time(9, 31), 'S', 400, base + 200);
-        std::uint64_t now = clock_time(10, 0);
-        while (now < clock_time(10, 40)) {
-            auto& r = now > cut ? other : rng;
-            now += 1 + r() % (400 * kMs);
-            switch (r() % 5) {
-                case 0: base += 100; ask = t.move(now, ask, base + 200); bid = t.move(now + 1, bid, base); break;
-                case 1: base -= 100; bid = t.move(now, bid, base); ask = t.move(now + 1, ask, base + 200); break;
-                case 2: { const Ref b = t.add(now, 'B', 100, base); t.exec(now + 1, b, 100); break; }
-                case 3: { const Ref a = t.add(now, 'S', 100, base + 200); t.exec(now + 1, a, 100); break; }
-                default: t.del(now + 1, t.add(now, 'B', 50, base - 100));
-            }
-            now += 2;
+TEST_CASE("no look-ahead: a strategy is shown the same market up to a cut, whatever happens after it") {
+    struct Watch {  // joins the best prices and writes down everything it is shown
+        std::vector<Market>* log;
+        Quotes operator()(const Market& m) {
+            log->push_back(m);
+            return {m.bid, m.ask};
         }
-        return t;
     };
+    const auto shown = [](const Tape& t) {
+        std::vector<Market> log;
+        std::vector<Maker<Watch>> maker;
+        maker.emplace_back(settings(Fill::Queue, 5 * kMs), Watch{&log});
+        replay(t.e.out, maker);
+        return log;
+    };
+    const auto whole = shown(busy_market(clock_time(10, 40), 1));
+    int futures_differ = 0;
+    for (std::size_t i = 1000; i < whole.size(); i += whole.size() / 40) {
+        const std::uint64_t cut = whole[i].time;  // at an event: the next one may follow within microseconds
+        const auto log = shown(busy_market(cut, 2));
+        std::size_t n = 0;
+        while (n < whole.size() && whole[n].time <= cut) ++n;
+        REQUIRE(log.size() >= n);
+        for (std::size_t j = 0; j < n; ++j) {
+            const Market &x = whole[j], &y = log[j];
+            const bool same = x.time == y.time && x.bid == y.bid && x.ask == y.ask && x.position == y.position;
+            REQUIRE(same);
+        }
+        futures_differ += log.size() != whole.size() || log.back().bid != whole.back().bid;
+    }
+    CHECK(futures_differ > 30);  // otherwise the test would prove nothing
+}
+
+TEST_CASE("no look-ahead: trades before a cut are the same when the future is replaced") {
     const auto run = [](const Tape& t) {
         std::vector<Maker<AvellanedaStoikov>> as;
         std::vector<Maker<Join>> join;
@@ -217,7 +251,7 @@ TEST_CASE("no look-ahead: everything before a cut is the same when the future is
         return out;
     };
     const std::uint64_t cut = clock_time(10, 20);
-    const auto a = run(build(cut, 1)), b = run(build(cut, 2));
+    const auto a = run(busy_market(cut, 1)), b = run(busy_market(cut, 2));
     std::size_t compared = 0;
     bool futures_differ = false;
     for (std::size_t i = 0; i < a.size(); ++i) {

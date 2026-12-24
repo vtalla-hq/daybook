@@ -95,6 +95,7 @@ The simulated maker is never in the real book. Its order is tracked beside it. W
 
 - **Latency** is the time from a market event to our change taking effect. Until then the old quote can still be hit. A quote that would trade on arrival is refused (post-only).
 - **The bracket is on fills, not on profit.** When the average fill loses money, a model with fewer fills can lose less. "Pessimistic" is therefore not always the worst result.
+- **No look-ahead.** A strategy sees only the state after the latest message. A test gives it two different futures after a cut and requires that everything it was shown before the cut is identical.
 - **Nobody reacts to us.** That is reasonable only for small orders, so quotes are 100 shares.
 - **Settings** come from 09:45 to 10:00 of the same stock and are never tuned on results. *Rejected:* searching for the best risk aversion, which on two days would only find luck.
 - **The position limit is checked when a quote is sent,** as a real trader would. Orders in flight can carry it past 500 shares; the largest was 1,025.
