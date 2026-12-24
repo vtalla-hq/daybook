@@ -1,0 +1,20 @@
+{
+ "2019-12-30": {
+  "symbols": 20,
+  "neither within 1 ms": 14,
+  "skipped order under 100 shares": 195,
+  "skipped the front": 372,
+  "traded in the same nanosecond": 242,
+  "traded within 1 ms": 116,
+  "trades": 148192
+ },
+ "2025-11-28": {
+  "symbols": 20,
+  "neither within 1 ms": 93,
+  "skipped order under 100 shares": 2953,
+  "skipped the front": 3623,
+  "traded in the same nanosecond": 3361,
+  "traded within 1 ms": 169,
+  "trades": 427550
+ }
+}

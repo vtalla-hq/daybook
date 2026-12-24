@@ -89,6 +89,7 @@ public:
         table_[i].slot = kNone;
         --size_;
     }
+    [[nodiscard]] std::size_t bytes() const { return table_.capacity() * sizeof(Entry); }
 
 private:
     struct Entry {
@@ -288,11 +289,6 @@ public:
         return l ? to_price(side, l->key) : 0;
     }
     [[nodiscard]] const Levels& levels(std::uint16_t locate, Side side) const { return sides_[index(locate, side)]; }
-    // Shares displayed at one price, 0 if none.
-    [[nodiscard]] std::uint64_t shares_at(std::uint16_t locate, Side side, Price price) {
-        const Level* l = sides_[index(locate, side)].find(to_key(side, price));
-        return l ? l->shares : 0;
-    }
     [[nodiscard]] const Order* order(Ref r) const {
         const Slot s = index_.find(r);
         return s == kNone ? nullptr : &pool_[s];

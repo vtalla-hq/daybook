@@ -174,8 +174,7 @@ private:
     struct Live {
         std::int64_t price = 0;      // 0: no order
         std::int64_t shares = 0;
-        std::int64_t ahead = 0;      // displayed shares in front of us
-        std::uint64_t sequence = 0;  // orders that joined at or after this are behind us
+        std::uint64_t sequence = 0;  // orders that joined before this are ahead of us; we are next once they are all gone
     };
 
     void want(const Quotes& q, std::uint64_t now) {
@@ -199,7 +198,7 @@ private:
             refill_ = true;
             return;
         }
-        live = {price, s_.size, static_cast<std::int64_t>(book.shares_at(locate, side, static_cast<Price>(price))), sequence};
+        live = {price, s_.size, sequence};
     }
 
     void match(std::uint64_t now, Side side, const Change& c, std::uint64_t order_sequence, std::int64_t trade_price,
@@ -215,7 +214,6 @@ private:
 
         if (ours && c.price == live.price && c.kind != Change::Kind::Add) {
             const bool in_front = order_sequence < live.sequence;
-            if (in_front) live.ahead -= c.shares;
             if (c.kind == Change::Kind::Execute && trade_price == live.price) {
                 if (s_.fill == Fill::Optimistic || (s_.fill == Fill::Queue && !in_front)) fill = traded;
             }

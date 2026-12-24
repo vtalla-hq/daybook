@@ -18,7 +18,7 @@ import pandas as pd
 LATENCY_US = [0, 10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6]
 K = len(LATENCY_US)
 AT = {f"{us:g}us": LATENCY_US.index(us) for us in (0, 10, 50, 100, 500, 1e3, 1e4, 1e6)}
-REBATE = 0.0029  # highest standard add-liquidity credit on 2019-12-30, dollars per share (see README, Fees)
+REBATE = 0.0029  # credit for very high-volume members on 2019-12-30, dollars per share (see DESIGN.md, Fees)
 BOOT = 10_000
 BLOCK_NS = 5 * 60 * 10**9
 
@@ -120,6 +120,7 @@ def analyse(rows, blocks_of_day, horizon="v1s", block_ns=BLOCK_NS, seed=1, clust
                    "median_onset_to_trigger_us": float(r["onset_to_trigger"].median() / 1e3),
                    "loss_per_share_1s": float(tot(on, last) / on.shares[:, last].sum()),
                    "share_of_loss_before_onset": float(on.early.sum() / tot(on, last)),
+                   "share_with_a_trade_by_onset": float((on.shares[:, 0] > 0).mean()),
                    "shares_per_event": float(on.shares[:, last].mean()),
                    "loss_bps_of_traded_notional": float(1e4 * tot(on, last) / (on.shares[:, last] * r["mid"].to_numpy()).sum())}
     out["curves"] = curves

@@ -67,6 +67,27 @@ TEST_CASE("a hand-built sweep: onset, trigger, losses by latency, and the race")
     CHECK(t[0].early_shares == 300);
 }
 
+TEST_CASE("sudden means within the window, and big means the threshold") {
+    const Params p;  // 10 ms
+    // The mid leaves 10.005 at T0, and completes a 2-cent move `gap` later.
+    const auto count = [&](std::uint64_t gap, Price last) {
+        const std::vector<Quote> q = {{clock_time(9, 40), 100'000, 100'100}, {T0, 100'100, 100'200}, {T0 + gap, last, last + 100}};
+        return find_jumps(q, 200, p).size();
+    };
+    CHECK(count(10 * kMilli - 1, 100'200) == 1);
+    CHECK(count(10 * kMilli, 100'200) == 0);
+    CHECK(count(1, 100'199) == 0);
+    CHECK(count(1, 99'900) == 1);  // up a cent, then down two: a fall, measured from the top
+}
+
+TEST_CASE("the quote at a time is the one in force just after it") {
+    const std::vector<Quote> q = {{100, 1, 2}, {200, 3, 4}, {300, 0, 0}};
+    CHECK(quote_at(q, 99) == nullptr);
+    CHECK(quote_at(q, 199)->bid == 1);
+    CHECK(quote_at(q, 200)->bid == 3);
+    CHECK(quote_at(q, 300) == nullptr);  // no two-sided market
+}
+
 TEST_CASE("an order placed or replaced after the clock is not counted as caught") {
     Sweep tape;
     tape.e.out.clear();

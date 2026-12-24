@@ -23,11 +23,9 @@ if [[ -n $data ]]; then
     git diff --exit-code -- "research/*_$day.txt" || echo "NOTE: the symbol lists differ from the registered ones"
     echo "== $day: one file per study symbol"
     $build/split "$file" "work/$day/sym" $(cat "research/study_$day.txt" "research/pilot_$day.txt") SPY QQQ
-    echo "== $day: comparison with the Python book"
-    $build/snapshot "work/$day/sym/KO.itch" 1800 KO > work/cpp.txt
-    python3 scripts/reference.py "work/$day/sym/KO.itch" 1800 KO > work/python.txt
-    cmp work/cpp.txt work/python.txt && [[ -s work/cpp.txt ]]
   done
+  echo "== the book against the Python reference"
+  THREADS=${JOBS:-4} scripts/compare_reference.sh $build work results/reference.json
   for group in pilot study; do
     suffix=$([[ $group == study ]] || echo _pilot)
     scripts/run_jumps.sh $build work work/jumps_$group $group
@@ -39,8 +37,10 @@ if [[ -n $data ]]; then
     done
     python3 scripts/analyze_backtest.py "results/backtest$suffix.json" 2019-12-30=work/bt_$group/2019-12-30 2025-11-28=work/bt_$group/2025-11-28
   done
+  python3 scripts/queue_order.py results/queue_order.json 2019-12-30=work/2019-12-30/sym=research/study_2019-12-30.txt 2025-11-28=work/2025-11-28/sym=research/study_2025-11-28.txt
   echo "== benchmark: close other programs first"
   $build/bench "$data/12302019.NASDAQ_ITCH50.gz" 420 5 > results/bench.json
+  $build/full_day "$data/12302019.NASDAQ_ITCH50.gz" 3 > results/full_day.json
 fi
 
 python3 scripts/figures.py

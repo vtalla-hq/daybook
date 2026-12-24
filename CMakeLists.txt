@@ -70,6 +70,8 @@ endforeach()
 
 add_executable(bench bench/bench.cpp)
 target_link_libraries(bench daybook)
+add_executable(full_day bench/full_day.cpp)
+target_link_libraries(full_day daybook)
 target_compile_definitions(bench PRIVATE COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
   NATIVE_BUILD=$<BOOL:${NATIVE}>)
 

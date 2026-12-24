@@ -1,0 +1,22 @@
+[
+{"day": "2019-12-30", "symbol": "CMCSA", "lines": 31946, "best_price_changes": 244254},
+{"day": "2019-12-30", "symbol": "GE", "lines": 15565, "best_price_changes": 153695},
+{"day": "2019-12-30", "symbol": "GOOG", "lines": 63245, "best_price_changes": 82773},
+{"day": "2019-12-30", "symbol": "KHC", "lines": 58162, "best_price_changes": 152365},
+{"day": "2019-12-30", "symbol": "LULU", "lines": 33804, "best_price_changes": 28177},
+{"day": "2019-12-30", "symbol": "MCD", "lines": 15811, "best_price_changes": 36536},
+{"day": "2019-12-30", "symbol": "PTON", "lines": 27049, "best_price_changes": 27957},
+{"day": "2019-12-30", "symbol": "VIAC", "lines": 25330, "best_price_changes": 91286},
+{"day": "2019-12-30", "symbol": "WBA", "lines": 46663, "best_price_changes": 92094},
+{"day": "2019-12-30", "symbol": "WDAY", "lines": 33339, "best_price_changes": 25415},
+{"day": "2025-11-28", "symbol": "AMZN", "lines": 286326, "best_price_changes": 356928},
+{"day": "2025-11-28", "symbol": "C", "lines": 7197, "best_price_changes": 112651},
+{"day": "2025-11-28", "symbol": "CIFR", "lines": 34306, "best_price_changes": 530539},
+{"day": "2025-11-28", "symbol": "GILD", "lines": 26042, "best_price_changes": 53875},
+{"day": "2025-11-28", "symbol": "PANW", "lines": 53379, "best_price_changes": 104005},
+{"day": "2025-11-28", "symbol": "PYPL", "lines": 82884, "best_price_changes": 102434},
+{"day": "2025-11-28", "symbol": "RKLB", "lines": 63799, "best_price_changes": 109744},
+{"day": "2025-11-28", "symbol": "UBER", "lines": 12064, "best_price_changes": 102070},
+{"day": "2025-11-28", "symbol": "VRT", "lines": 7932, "best_price_changes": 33244},
+{"day": "2025-11-28", "symbol": "XOM", "lines": 12624, "best_price_changes": 135021}
+]

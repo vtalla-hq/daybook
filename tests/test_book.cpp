@@ -90,7 +90,7 @@ TEST_CASE_TEMPLATE("price-time order, partial fills, cancels, deletes", B, BOOKS
     CHECK(f.queue(Side::Buy, 5000) == Queue{100, 150});  // a partial fill keeps its place
     f.cancel(1, 40);
     CHECK(f.queue(Side::Buy, 5000) == Queue{60, 150});  // so does a partial cancel
-    CHECK(f.book.shares_at(kLoc, Side::Buy, 5000) == 210);
+    CHECK(f.book.best(kLoc, Side::Buy)->shares == 210);
 
     c = f.exec_at(4, 100, 5250);  // away from the best price
     CHECK_FALSE(c.at_best);

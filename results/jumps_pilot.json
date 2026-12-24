@@ -210,6 +210,7 @@
     "median_onset_to_trigger_us": 2514.0465,
     "loss_per_share_1s": 0.010825843382069307,
     "share_of_loss_before_onset": 0.23438505210069452,
+    "share_with_a_trade_by_onset": 0.9097222222222222,
     "shares_per_event": 683.0138888888889,
     "loss_bps_of_traded_notional": 2.066445291567669
    },
@@ -1008,6 +1009,7 @@
     "median_onset_to_trigger_us": 1435.364,
     "loss_per_share_1s": 0.013321880332723579,
     "share_of_loss_before_onset": 0.1621201416133867,
+    "share_with_a_trade_by_onset": 0.9199288256227758,
     "shares_per_event": 697.5747330960854,
     "loss_bps_of_traded_notional": 3.2964560172285293
    },

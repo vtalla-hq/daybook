@@ -1,0 +1,13 @@
+\begin{tabular}{lrrrrr}
+\toprule
+Stage & Million messages/s & Range & p50 ns & p99 ns & p99.9 ns \\
+\midrule
+Parse only & 142 & 140–146 &  &  &  \\
+Hash map + tree & 2.1 & 1.5–2.1 & 381 & 1,620 & 2,936 \\
+Flat hash + tree & 2.9 & 2.1–3.1 & 291 & 1,839 & 3,375 \\
+Flat hash + sorted array & 4.9 & 4.4–5.0 & 281 & 1,451 & 5,197 \\
+Paged array + tree & 3.5 & 3.3–3.6 & 271 & 2,008 & 5,467 \\
+Paged array + sorted array & 7.1 & 5.7–7.6 & 160 & 1,232 & 2,767 \\
+Paged array (64 slots) + sorted array & 6.1 & 3.5–7.0 & 190 & 1,333 & 3,577 \\
+\bottomrule
+\end{tabular}

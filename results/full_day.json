@@ -1,0 +1,5 @@
+[
+  {"name": "paged array + sorted array", "messages": 268744780, "index_bytes": 786219008, "seconds": [43.7, 35.8, 34.9]},
+  {"name": "paged array (64 slots) + sorted array", "messages": 268744780, "index_bytes": 282299904, "seconds": [45.0, 37.0, 34.7]},
+  {"name": "flat hash + sorted array", "messages": 268744780, "index_bytes": 67108864, "seconds": [48.7, 45.5, 44.4]}
+]

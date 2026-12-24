@@ -1,0 +1,163 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype,amsmath,array,graphicx,textcomp}
+\usepackage[hidelinks]{hyperref}
+\input{numbers}
+% \n{name} prints a number computed by scripts/report.py; an unknown name stops the build.
+\newcommand{\n}[1]{\ifcsname num@#1\endcsname\csname num@#1\endcsname\else\errmessage{unknown number #1}\fi}
+% Table rules, to need no package beyond a basic TeX installation.
+\newcommand{\toprule}{\hline\noalign{\smallskip}}
+\newcommand{\midrule}{\noalign{\smallskip}\hline\noalign{\smallskip}}
+\newcommand{\bottomrule}{\noalign{\smallskip}\hline}
+\setlength{\belowcaptionskip}{6pt}
+\setlength{\parskip}{4pt plus 1pt}
+\title{Too late at the first move:\\ what resting orders lose when a price jumps}
+\author{Vishrut Talla}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}\noindent
+Models of the race between market makers and fast traders assume that both see news at the same instant. Real order flow has no such starting signal. I rebuild every
+order book from Nasdaq's full message feed on two days (\n{messages_m} million messages) and follow the displayed orders that lie in the way of sudden price jumps in 100 stocks a day.
+These orders lose \n{loss_share_a}\textcent{} and \n{loss_share_b}\textcent{} a share within a second, several times any rebate considered here. By the first move of the price, \n{at_onset_a} (30 December 2019) and
+\n{at_onset_b} (28 November 2025) of that loss has already happened, so no reaction to the price itself could avoid it. The preregistered claim that this share exceeds half on both days is not
+supported, because the second day is too uncertain. Cancelling within 50\,\textmu s instead of 1\,ms would have avoided a further \n{saved_share_a} and \n{saved_share_b}. Two textbook market
+makers, replayed with their real queue position and Nasdaq's fees, lose money at every latency and under every fill assumption tried. Two holiday-season days are a small sample, and
+the results describe those days only.
+\end{abstract}
+
+\section{Question}
+
+A market maker's quote is an offer that anyone may accept until it is withdrawn. When the value of the stock changes, the quote is briefly wrong, and traders who are faster than its owner can take it. Budish,
+Cramton and Shim~\cite{budish} argue that this race is built into continuous trading. My earlier simulator, Shockbook~\cite{shockbook}, compares market designs in a model of it, where a public value jumps, everyone learns of it at once, and the slower
+side loses the jump minus the half spread. Its stated weakness is that it describes a model.
+
+This paper asks what the same event looks like in real order flow. \emph{When a price suddenly jumps, how much do the resting orders in its way lose, and how much of that could a faster reaction have avoided?} Aquilina,
+Budish and O'Neill~\cite{aquilina} measure such races with exchange message data that includes failed attempts and trader identities. The public feed has neither. It shows orders that rested, were cancelled, or traded, which is enough to
+measure the loss and its timing but not who won.
+
+\section{Data and book reconstruction}
+
+Nasdaq publishes sample files of its TotalView-ITCH 5.0 feed~\cite{itch}: every displayed order added, cancelled, replaced or executed on its exchange, with nanosecond timestamps. I use 30 December 2019 (a full day in a quiet week,
+\n{messages_a} messages, \n{symbols_a} symbols) and 28 November 2025 (the day after Thanksgiving, which closes at 13:00, \n{messages_b} messages, \n{symbols_b} symbols). They were chosen for availability, not for what happened on them.
+
+A C++20 program rebuilds every book order by order, including the queue at each price. Three kinds of evidence support it. First, no message on either day refers to an unknown order, removes more shares than an order has, or names the wrong
+symbol, and no order is left when the day ends. Second, a separate Python program, written from the specification with no shared code, produces identical price levels, queues and histories of the best price for \n{reference_days} stock-days, over \n{reference_changes} changes of the best price. Third, a book should not be crossed or locked in
+continuous trading. It is on \n{spells_a} and \n{spells_b} occasions: \n{spells_test_a} and \n{spells_test_b} in Nasdaq's test symbols, and the rest between a trading halt's end and the reopening auction, for at most \n{longest_ms_b}\,ms. Of the
+executions against displayed orders, \n{at_best_a} on the first day and \n{at_best_b} on the second are at the best price, and \n{front_a} and \n{front_b} are at the front of its queue. In a sample of \n{queue_stocks} stocks a day, an order that was skipped traded in the same nanosecond in \n{same_ns_a} and \n{same_ns_b} of cases, which suggests one large trade reported out of queue order. The rest is unexplained.
+
+The whole first day is decompressed, rebuilt and checked in \n{check_s_a} seconds on a desktop computer. Order numbers on Nasdaq are nearly sequential, so a paged array indexed by order number, with price levels in a sorted array, processes
+\n{best_mps} million messages a second against \n{std_mps} million for a hash map with a balanced tree (Table~\ref{tab:bench}).
+
+\begin{table}[ht]\centering\small
+\caption{Speed of parsing alone and of parsing plus each book design. \n{bench_m} million messages from 09:30 to \n{bench_until} on the first day, held in memory; median and range of \n{reps} repetitions. AMD Ryzen 7 5800X under WSL2, one pinned core. Latency
+includes about \n{timer_ns}\,ns of timer cost.}\label{tab:bench}
+\input{table_bench}
+\end{table}
+
+\section{Measuring a jump}\label{sec:method}
+
+\textbf{Stocks.} On each day I rank common stocks priced at \$5 or more by dollars traded from 09:30 to 10:00 and keep the first 100. The study starts at 10:00, so the choice uses no information from the period studied. It ends at 15:45, or 12:45 on the half day.
+
+\textbf{Jump.} The mid price moves by at least $\max(\$0.02, \bar s)$ within 10\,ms, where $\bar s$ is the stock's average spread from 09:45 to 10:00. Two moments matter. The \emph{trigger} is the message at which the threshold is reached, which an observer could know. The \emph{onset}
+is the first message in the window that moved the mid. That it began a jump is known only afterwards. After a jump, no new one starts for a second.
+
+\textbf{Loss.} An order is threatened if it rests on the side the price moves into at the chosen clock (onset or trigger). Let $d=\pm1$ be the direction, $V$ the mid one second after the clock, and $p_i, q_i$ the prices and sizes of executions of threatened orders at times $t_i$ after it. The loss
+of an owner whose cancellation takes effect $L$ after the clock is
+\[
+  \mathcal L(L)=\sum_{i:\,t_i\le L} d\,(V-p_i)\,q_i .
+\]
+Executions in the preceding 10\,ms and in the clock's own nanosecond count at $L=0$, since reacting to the price cannot avoid them; on average \n{before_onset_a} and \n{before_onset_b} of the loss comes strictly before the onset. This is an accounting measure. It
+holds everyone else's behaviour fixed, and it would not survive all makers becoming faster at once.
+
+\textbf{Comparisons.} A placebo repeats the calculation at a random moment in the same stock and five-minute block. To imitate a public signal from outside a stock's own book, a third clock uses the triggers of jumps in SPY, an exchange-traded fund that tracks the S\&P 500.
+
+\textbf{Inference.} Stocks jump together, so events are not independent. I resample whole five-minute blocks across all stocks 10,000 times (\n{blocks_a} and \n{blocks_b} blocks) and report 95\% percentile intervals. A claim must hold on both days, so its $p$-value is the larger
+of the two. Holm's method corrects for five claims.
+
+\textbf{Order of work.} Definitions, hypotheses and robustness checks were committed to version control before the program ran on any study stock. A pilot on 20 other stocks, on the same two days, set the threshold and suggested H2, so H2 is not a blind prediction.
+
+\section{Results}
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.78\linewidth]{../figures/loss_by_latency.pdf}
+\caption{Average loss per jump of the orders in its way, by how long after the first price move their cancellation takes effect. Bands are 95\% block-bootstrap intervals. The grey lines near zero repeat the calculation at random moments.}\label{fig:loss}
+\end{figure}
+
+There are \n{jumps_a} jumps in \n{jump_symbols_a} stocks on the first day and \n{jumps_b} in \n{jump_symbols_b} on the second. The median jump is \n{jump_cents_a}\textcent{} on both days, and takes \n{to_trigger_ms_a} and \n{to_trigger_ms_b}\,ms from onset to trigger.
+
+\begin{table}[ht]\centering\small
+\caption{Registered claims, with estimates and 95\% intervals for each day. H1 is net of a \$0.0029 rebate. H3 to H5 are dollars per jump (H5: per stock and SPY jump). $p$ is the worse day's one-sided value after Holm's correction.}\label{tab:tests}
+\setlength{\tabcolsep}{4pt}
+\input{table_hypotheses}
+\end{table}
+
+\textbf{The loss is large compared with the rebate (H1).} Threatened shares that trade lose \n{loss_share_a}\textcent{} and \n{loss_share_b}\textcent{} each. The rebate for a very high-volume member was 0.29\textcent{} in December 2019~\cite{filing}. Part of this is true by
+construction, because a jump is a moment at which resting orders were badly priced. The placebo loss, \n{placebo_a} and \n{placebo_b} per event against \n{loss_jump_a} and \n{loss_jump_b}, shows that it does not come from the calculation itself.
+
+\textbf{Much of it is over at once (H2, H4).} At the onset the loss already stands at \n{loss_onset_a} and \n{loss_onset_b} a jump. As a share that is \n{at_onset_a} [\n{h2_low_a}, \n{h2_high_a}] on the first day, but \n{at_onset_b} [\n{h2_low_b}, \n{h2_high_b}] on the second, so the claim that it exceeds half on
+both days is not supported. The estimate also depends on definitions: it is the least stable result in Table~\ref{tab:robust}. By the trigger the damage is done. Orders still resting then show no further average loss, so H4 fails.
+Watching for a completed jump is watching too late.
+
+\textbf{Speed helps between 50\,\textmu s and 1\,ms (H3).} In Figure~\ref{fig:loss} the curves are nearly flat until about 20\,\textmu s, rise until about 5\,ms and are flat again. An owner whose cancellation lands at 50\,\textmu s rather than 1\,ms avoids \n{saved_a} and \n{saved_b} a jump. Others are
+racing too: \n{cancel_50us_a} and \n{cancel_50us_b} of threatened shares have been cancelled by 50\,\textmu s, and \n{cancel_1ms_a} and \n{cancel_1ms_b} by 1\,ms, when \n{exec_1ms_a} and \n{exec_1ms_b} have traded.
+
+\textbf{An outside signal carries some warning (H5).} In the 10\,ms after a jump in SPY, orders on the exposed side of the average study stock lose \n{h5_a} and \n{h5_b}. The amounts are small, but they come after the signal, so they could in principle be avoided.
+
+\begin{table}[ht]\centering\footnotesize
+\caption{Every registered robustness check, 2019 / 2025. Units as in Table~\ref{tab:tests}. A star marks an uncorrected one-sided $p$ below 0.05 on both days. SPY's own jumps are redefined with the threshold, which is why H5 changes in the last rows.}\label{tab:robust}
+\setlength{\tabcolsep}{4pt}
+\input{table_robustness}
+\end{table}
+
+\section{Would a simple market maker have survived?}\label{sec:backtest}
+
+I replay the same stocks and hours with a simulated maker quoting 100 shares a side and at most 500 shares of inventory. It is never in the real book. Its place in the queue is known from the feed: every share at its price when it arrives must trade or cancel first. That is the \emph{queue} model. The
+\emph{optimistic} model fills it on any trade at its price, and the \emph{pessimistic} model only when the market trades through its price. Quote changes take effect after a fixed latency, during which the old quote can be hit.
+
+One strategy always joins the best bid and ask. The other follows Avellaneda and Stoikov~\cite{as}. With inventory $q$ in lots, mid $m$, variance $\sigma^2$ and a rolling horizon $\tau=60$\,s, it quotes around $r=m-q\gamma\sigma^2\tau$ at a distance
+$\tfrac12\gamma\sigma^2\tau+\gamma^{-1}\ln(1+\gamma/k)$. Its inputs come from 09:45 to 10:00 in the same stock, with no tuning. Fees are Nasdaq's current base rates~\cite{fees}: a rebate of \$0.0018, or \$0.0013 for Nasdaq-listed stocks, and \$0.0030 to close the position at the end.
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.78\linewidth]{../figures/backtest.pdf}
+\caption{Profit after fees in the queue model, with 95\% block-bootstrap intervals.}\label{fig:backtest}
+\end{figure}
+
+All \n{runs} combinations of day, strategy, fill model and latency lose money, and all still do with a \$0.0029 rebate (Table~\ref{tab:backtest}). At 100\,\textmu s the joining maker loses \n{join_loss_a} and \n{join_loss_b}, the other \n{as_loss_a} and \n{as_loss_b}, so the registered claims that they profit (B1, B2) fail. Speed helps: going from
+10\,ms to 10\,\textmu s improves the joining maker's result by \n{join_faster_a} and \n{join_faster_b} (B3) and the other's by \n{as_faster_a} and \n{as_faster_b} (B4), both with Holm-corrected $p$ \n{p_b3}. It reduces losses and does not remove them. The reason is the same as in Section~4: on the first day the joining maker earns \n{join_edge_a} a share at
+the fill and \n{join_rebate_a} in rebate, after which the mid moves \n{join_after_a} against it within a second.
+
+The three models bound which trades would have reached the quote, not the profit. When the average fill loses, a model with fewer fills can lose less.
+
+\begin{table}[ht]\centering\small
+\caption{Profit after fees in thousands of dollars, 100 stocks, by fill model.}\label{tab:backtest}
+\setlength{\tabcolsep}{4pt}
+\input{table_backtest}
+\end{table}
+
+\section{Limits}
+
+Two days, both near holidays and one of them short, cannot describe Nasdaq in general, and agreement between them is weak evidence about other days. Only one exchange's displayed orders are visible, so some ``first moves'' surely follow trades elsewhere, and hidden orders appear only when they trade. The feed does not name owners, so
+an execution may belong to someone happy to sell. A mid price one second later is one choice of value; Table~\ref{tab:robust} shows two others. The counterfactuals hold everyone else fixed. In the backtest nobody reacts to the maker, orders in flight let its position reach \n{max_position} shares, and the base rebate in force on the two days was not found, so
+current rates stand in. Costs of connection, data and clearing are ignored. The strategies are textbook examples, and their losses do not show that market making is unprofitable.
+
+\section{Conclusion}
+
+Shockbook's race has a clear start. In these two days of real order flow, orders in the way of a jump had already traded by the first price move in \n{traded_first_a} and \n{traded_first_b} of cases. For the orders in its way, more than half of the estimated loss had happened by then, though on the second day the uncertainty is too large to be sure of that. Reacting faster
+avoided part of the rest. A model that gives both sides the same signal at the same time therefore leaves out the part of the loss that speed cannot reach.
+
+\paragraph{Reproducing this paper.} \texttt{scripts/reproduce.sh DATA} recomputes every result, table and figure from Nasdaq's files. Numbers in the text are inserted by \texttt{scripts/report.py}. No Nasdaq data is redistributed.
+
+\begin{thebibliography}{9}\small
+\bibitem{as} M. Avellaneda and S. Stoikov. High-frequency trading in a limit order book. \emph{Quantitative Finance} 8(3), 217--224, 2008.
+\bibitem{aquilina} M. Aquilina, E. Budish and P. O'Neill. Quantifying the high-frequency trading ``arms race''. \emph{Quarterly Journal of Economics} 137(1), 493--564, 2022.
+\bibitem{budish} E. Budish, P. Cramton and J. Shim. The high-frequency trading arms race: frequent batch auctions as a market design response. \emph{Quarterly Journal of Economics} 130(4), 1547--1621, 2015.
+\bibitem{itch} Nasdaq. TotalView-ITCH 5.0 specification. \url{https://nasdaqtrader.com/content/technicalsupport/specifications/dataproducts/NQTVITCHspecification.pdf}. Sample files: \url{https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/}.
+\bibitem{fees} Nasdaq. Price list, trading connectivity. \url{https://www.nasdaqtrader.com/Trader.aspx?id=PriceListTrading2}. Read 24 December 2026.
+\bibitem{filing} Securities and Exchange Commission. Release 34-87882, notice of a Nasdaq fee change. \emph{Federal Register}, 8 January 2020. \url{https://www.govinfo.gov/content/pkg/FR-2020-01-08/html/2020-00060.htm}.
+\bibitem{shockbook} V. Talla. Shockbook. \url{https://shockbook-taupe.vercel.app}. 2026.
+\end{thebibliography}
+\end{document}
