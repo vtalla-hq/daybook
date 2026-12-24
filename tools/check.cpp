@@ -2,6 +2,7 @@
 // The summary is JSON on stdout. The CSV has one row per symbol, with activity from 09:30 to 10:00 for choosing symbols.
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cinttypes>
 #include <cstdio>
 #include <exception>
@@ -105,7 +106,9 @@ int main(int argc, char** argv) try {
     }
     const auto c = std::make_unique<Checker>();
     ByteSource src(argv[1]);
+    const auto begin = std::chrono::steady_clock::now();
     const StreamResult r = stream_messages(src, *c);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
 
     const std::unique_ptr<std::FILE, int (*)(std::FILE*)> csv(std::fopen(argv[2], "w"), std::fclose);
     if (!csv) throw std::runtime_error("cannot write the CSV");
@@ -158,7 +161,7 @@ int main(int argc, char** argv) try {
     line("shares_executed_displayed", c->shares_displayed);
     line("shares_executed_hidden", c->shares_hidden);
     line("shares_executed_in_crosses", c->shares_cross);
-    std::printf("  \"unexplained_spells\": [");
+    std::printf("  \"seconds\": %.1f,\n  \"unexplained_spells\": [", seconds);  // decompress, parse, rebuild and check
     for (std::size_t i = 0; i < c->examples.size(); ++i) std::printf("%s\"%s\"", i ? ", " : "", c->examples[i].c_str());
     std::printf("]\n}\n");
     return 0;

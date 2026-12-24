@@ -152,7 +152,8 @@ def robustness(rows, alternative_files):
     onset = rows[rows.kind == "onset"]
     loss = onset["dir"] * (onset["v1s"] * onset[f"sh{K - 1}"] - onset[f"no{K - 1}"])
     top = loss.groupby(onset["symbol"]).sum().nlargest(5).index
-    out["without the 5 largest symbols"] = tests(rows[~rows["symbol"].isin(top)])
+    if rows["symbol"].nunique() > len(top):
+        out["without the 5 largest symbols"] = tests(rows[~rows["symbol"].isin(top)])
     for name, path in alternative_files.items():
         out[name] = tests(pd.read_csv(path))
     return out

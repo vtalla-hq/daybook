@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook replay</title>
+<meta name="description" content="Replay of a rebuilt order book with a simulated market maker, on a synthetic feed.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f7f7f5; --surface: #ffffff; --ink: #191919; --ink-2: #5f5f5f; --rule: #e2e2df;
+  --bid: #257de0; --ask: #f47230; --us: #00b894; --bid-wash: #257de02e; --ask-wash: #f472302e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --ink: #efefef; --ink-2: #a3a3a3; --rule: #303030;
+    --bid: #338ced; --ask: #e76624; --us: #00a888; --bid-wash: #338ced40; --ask-wash: #e7662440;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+h2 { font-size: 1rem; margin: 0 0 8px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+.muted { color: var(--ink-2); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 20px 0 12px; }
+button, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 14px; min-height: 44px; cursor: pointer; }
+#play { min-width: 92px; font-weight: 600; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--bid); outline-offset: 2px; }
+#seek { flex: 1 1 200px; min-width: 0; height: 44px; accent-color: var(--bid); }
+#clock { font-variant-numeric: tabular-nums; min-width: 9.5ch; }
+.grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 16px; min-width: 0; }
+canvas { display: block; width: 100%; height: 340px; touch-action: pan-y; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--ink-2); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.legend i.dot { width: 9px; height: 9px; border-radius: 50%; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
+th { font-weight: 500; color: var(--ink-2); text-align: left; padding: 0 6px 4px 0; }
+td { height: 20px; padding: 0 6px 0 0; white-space: nowrap; }
+td.size { width: 60%; padding: 0; }
+.bar { display: flex; align-items: center; height: 18px; }
+.bar span { height: 14px; border-radius: 0 4px 4px 0; margin-right: 6px; flex: none; }
+.ours { font-size: .75rem; font-weight: 600; border-left: 3px solid var(--us); padding-left: 5px; }
+.stats { display: flex; flex-wrap: wrap; gap: 12px 36px; margin: 16px 0 0; }
+.stats div { min-width: 120px; }
+.stats dt { font-size: .85rem; color: var(--ink-2); }
+.stats dd { margin: 0; font-size: 1.35rem; font-weight: 600; }
+dl { margin: 0; }
+#jumps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+#jumps button { font-size: .85rem; padding: 6px 12px; }
+section { margin-top: 28px; }
+a { color: inherit; }
+@media (max-width: 760px) {
+  main { padding: 20px 14px 40px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: 12px; }
+  canvas { height: 260px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ninety seconds of an order book, with a market maker in it</h1>
+  <p>Daybook rebuilds the book from the exchange's message feed, then tests what a passive market maker would have
+    earned. Watch what happens to its quotes when the price jumps before it can cancel.</p>
+  <p class="muted"><strong>This market is invented.</strong> The feed comes from a small simulator written in Nasdaq's
+    ITCH&nbsp;5.0 format, because Nasdaq's data policy does not clearly allow republishing real prices. The results on two
+    real Nasdaq days are in the project's README and paper.</p>
+
+  <div class="controls">
+    <button id="play" type="button">Play</button>
+    <input id="seek" type="range" min="0" value="0" step="1" aria-label="Position in the replay">
+    <span id="clock"></span>
+    <label class="muted">Speed
+      <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="4">4×</option></select>
+    </label>
+  </div>
+
+  <h2>Go to a price jump</h2>
+  <div id="jumps"></div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Best prices, trades and the maker's quotes</h2>
+      <canvas id="chart" role="img" aria-label="Best bid and ask over the replay, with the market maker's quotes and fills. The table beside it gives the same moment as numbers."></canvas>
+      <ul class="legend">
+        <li><i style="background:var(--ask)"></i>Best ask</li>
+        <li><i style="background:var(--bid)"></i>Best bid</li>
+        <li><i style="background:var(--us)"></i>Maker's quotes</li>
+        <li><i class="dot" style="background:var(--us)"></i>Maker's fill</li>
+        <li><i class="dot" style="background:var(--ink-2);width:5px;height:5px"></i>Other trade</li>
+      </ul>
+      <dl class="stats">
+        <div><dt>Position</dt><dd id="position"></dd></div>
+        <div><dt>Profit since the start</dt><dd id="profit"></dd></div>
+        <div><dt>Shares filled</dt><dd id="filled"></dd></div>
+      </dl>
+    </div>
+    <div class="panel">
+      <h2>The book now</h2>
+      <table>
+        <thead><tr><th scope="col">Price</th><th scope="col">Shares waiting</th><th scope="col">Maker</th></tr></thead>
+        <tbody id="ladder"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <section>
+    <h2>How to read it</h2>
+    <p>In the book, orange rows are shares offered for sale and blue rows are shares bid for, one row per cent. On the
+      chart, the faint part is what has not happened yet.</p>
+    <p>The maker is an Avellaneda–Stoikov strategy quoting 100 shares a side. Its changes reach the exchange one
+      millisecond after the event that caused them. It is filled only when its place in the queue says so: every
+      share that was at that price first must trade or cancel first.</p>
+    <p>Profit marks the position at the middle of the spread and includes a rebate of $0.0018 per share. This window was
+      chosen because it has several jumps, and the simulator is a toy, so the profit says nothing about real markets. On
+      the real data, the same kind of strategy lost money.</p>
+  </section>
+</main>
+<script src="replay.js"></script>
+<script>
+"use strict";
+const F = REPLAY.frames, N = F.length, HALF = 9, $ = id => document.getElementById(id);
+const canvas = $("chart"), ctx = canvas.getContext("2d");
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const money = (v, d = 2) => (v < 0 ? "−$" : "$") + Math.abs(v).toFixed(d);
+const price = ticks => (ticks * REPLAY.tick).toFixed(2);
+const time = i => {
+  const s = REPLAY.start + i * REPLAY.step_ms / 1000, p = (v, n = 2) => String(v).padStart(n, "0");
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p((s % 60).toFixed(1), 4)}`;
+};
+const bid = i => F[i].b[0]?.[0], ask = i => F[i].a[0]?.[0], mid = i => (bid(i) + ask(i)) / 2;
+
+let filled = 0;
+const FILLED = F.map(f => filled += f.f.reduce((s, x) => s + x[2], 0));
+let low = Infinity, high = -Infinity, deepest = 0;
+for (let i = 0; i < N; ++i) {
+  low = Math.min(low, bid(i)); high = Math.max(high, ask(i));
+  for (const [, s] of [...F[i].b, ...F[i].a]) deepest = Math.max(deepest, s);
+}
+low -= 3; high += 3;
+
+// Fixed rows, updated in place, so the table does not flicker or jump while playing.
+const rows = Array.from({length: 2 * HALF + 1}, () => {
+  const tr = $("ladder").insertRow();
+  const p = tr.insertCell(), size = tr.insertCell(), ours = tr.insertCell();
+  size.className = "size";
+  const bar = size.appendChild(document.createElement("div")); bar.className = "bar";
+  const fill = bar.appendChild(document.createElement("span")), n = bar.appendChild(document.createTextNode(""));
+  return {p, fill, n, ours};
+});
+let centre = Math.round(mid(0));
+
+function ladder(i) {
+  const m = Math.round(mid(i));
+  if (Math.abs(m - centre) > 3) centre = m;
+  const bids = new Map(F[i].b), asks = new Map(F[i].a), [q0, q1] = F[i].q;
+  rows.forEach((r, k) => {
+    const p = centre + HALF - k, side = asks.has(p) ? "ask" : "bid", s = asks.get(p) ?? bids.get(p) ?? 0;
+    r.p.textContent = price(p);
+    r.fill.style.width = `${70 * Math.sqrt(s / deepest)}%`;
+    r.fill.style.background = `var(--${side})`;
+    r.n.data = s ? s.toLocaleString("en-US") : "";
+    const label = p === q0 ? "buying" : p === q1 ? "selling" : "";
+    if (r.ours.textContent !== label) r.ours.innerHTML = label && `<span class="ours">${label}</span>`;
+  });
+}
+
+let W = 0, H = 0;
+const PAD = {l: 48, r: 8, t: 8, b: 24};
+const X = i => PAD.l + i / (N - 1) * (W - PAD.l - PAD.r), Y = t => PAD.t + (high - t) / (high - low) * (H - PAD.t - PAD.b);
+
+function steps(value, from, to) {
+  ctx.beginPath();
+  let last = 0;
+  for (let i = from; i <= to; ++i) {
+    const v = value(i);
+    if (!v) { last = 0; continue; }
+    if (last) ctx.lineTo(X(i), Y(last)); else ctx.moveTo(X(i), Y(v));
+    ctx.lineTo(X(i), Y(v));
+    last = v;
+  }
+  ctx.stroke();
+}
+function series(from, to) {
+  ctx.lineWidth = 1.5; ctx.strokeStyle = css("--us");
+  steps(i => F[i].q[0], from, to); steps(i => F[i].q[1], from, to);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = css("--bid"); steps(bid, from, to);
+  ctx.strokeStyle = css("--ask"); steps(ask, from, to);
+  for (let i = from; i <= to; ++i) for (const [, p] of F[i].t) dot(i, p, 1.5, css("--ink-2"));
+  for (let i = from; i <= to; ++i) for (const [, p] of F[i].f) { dot(i, p, 6, css("--surface")); dot(i, p, 4, css("--us")); }
+}
+function dot(i, p, r, colour) {
+  ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(X(i), Y(p), r, 0, 7); ctx.fill();
+}
+function chart(now) {
+  const scale = devicePixelRatio || 1;
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  if (canvas.width !== Math.round(W * scale) || canvas.height !== Math.round(H * scale)) {
+    canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
+  }
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "12px system-ui, sans-serif"; ctx.lineJoin = "round";
+  ctx.textBaseline = "middle"; ctx.textAlign = "right";
+  const step = [1, 2, 5, 10, 20, 50].find(s => (high - low) / s <= 7) ?? 100;
+  for (let t = Math.ceil(low / step) * step; t <= high; t += step) {
+    ctx.strokeStyle = css("--rule"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(PAD.l, Math.round(Y(t)) + .5); ctx.lineTo(W - PAD.r, Math.round(Y(t)) + .5); ctx.stroke();
+    ctx.fillStyle = css("--ink-2"); ctx.fillText(price(t), PAD.l - 6, Y(t));
+  }
+  ctx.textBaseline = "alphabetic";
+  const every = W < 500 ? 30 : 15;
+  for (let s = 0; s * 10 < N; s += every) {
+    ctx.textAlign = s === 0 ? "left" : "center";
+    ctx.fillText(s === 0 ? "0 s" : String(s), X(s * 10), H - 6);
+  }
+  ctx.globalAlpha = 0.22; series(now, N - 1);  // what is still to come, faint
+  ctx.globalAlpha = 1; series(0, now);
+  ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(X(now), PAD.t); ctx.lineTo(X(now), H - PAD.b); ctx.stroke();
+}
+
+let at = 0, playing = false, previous = 0;
+function show() {
+  const i = Math.min(N - 1, Math.floor(at)), f = F[i];
+  $("seek").value = i;
+  $("seek").setAttribute("aria-valuetext", time(i));
+  $("clock").textContent = time(i);
+  $("position").textContent = `${f.p < 0 ? "−" : ""}${Math.abs(f.p)} shares`;
+  $("profit").textContent = money(f.e - F[0].e);
+  $("filled").textContent = (FILLED[i] - FILLED[0]).toLocaleString("en-US");
+  ladder(i); chart(i);
+}
+function tick(now) {
+  if (!playing) return;
+  at += (now - previous) / REPLAY.step_ms * Number($("speed").value);
+  previous = now;
+  if (at >= N - 1) { at = N - 1; play(false); }
+  show();
+  if (playing) requestAnimationFrame(tick);
+}
+function play(on) {
+  if (on && at >= N - 1) at = 0;
+  playing = on;
+  $("play").textContent = on ? "Pause" : "Play";
+  if (on) { previous = performance.now(); requestAnimationFrame(tick); }
+}
+function go(i) { at = Math.max(0, Math.min(N - 1, i)); show(); }
+
+$("seek").max = N - 1;
+$("play").onclick = () => play(!playing);
+$("seek").oninput = e => { play(false); go(Number(e.target.value)); };
+const point = e => go(Math.round((e.offsetX - PAD.l) / (W - PAD.l - PAD.r) * (N - 1)));
+canvas.onpointerdown = e => { play(false); point(e); };
+canvas.onpointermove = e => { if (e.buttons) point(e); };
+
+// A jump here: the mid moves three ticks or more within 0.2 s.
+for (let i = 2, quiet = 0; i < N; ++i) {
+  const move = mid(i) - mid(i - 2);
+  if (Math.abs(move) < 3 || i < quiet) continue;
+  quiet = i + 20;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = `${time(i)}, ${move > 0 ? "up" : "down"} ${Math.round(Math.abs(move))}¢`;
+  b.onclick = () => { go(i - 10); play(true); };
+  $("jumps").append(b);
+}
+new ResizeObserver(show).observe(canvas);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", show);
+show();
+</script>
+</body>
+</html>

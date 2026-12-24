@@ -1,0 +1,43 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [release, sanitize, thread]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: |
+          case ${{ matrix.config }} in
+            release)  flags= ;;
+            sanitize) flags="-DSANITIZE=ON -DCMAKE_BUILD_TYPE=None" ;;
+            thread)   flags="-DTSAN=ON -DCMAKE_BUILD_TYPE=None" ;;
+          esac
+          cmake -S . -B build $flags
+          cmake --build build -j 4
+      - run: ctest --test-dir build --output-on-failure
+      - name: Every tool on an invented feed, and the book against the Python reference
+        if: matrix.config != 'thread'
+        run: |
+          python3 -m venv .venv && . .venv/bin/activate && pip install -q -r requirements.txt
+          scripts/smoke.sh build
+      - name: Documents match the saved results
+        if: matrix.config == 'release'
+        run: |
+          . .venv/bin/activate
+          python3 scripts/report.py
+          git diff --exit-code
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cmake -S . -B build -DFUZZ=ON -DSANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+      - run: cmake --build build --target fuzzers -j 4
+      - run: ./build/fuzz_parser -max_total_time=60 && ./build/fuzz_book -max_total_time=60

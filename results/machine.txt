@@ -1,0 +1,7 @@
+Model name:                              AMD Ryzen 7 5800X 8-Core Processor
+L1d cache:                               256 KiB (8 instances)
+L1i cache:                               256 KiB (8 instances)
+L2 cache:                                4 MiB (8 instances)
+L3 cache:                                32 MiB (1 instance)
+RAM MB 7887
+6.18.58.1-microsoft-standard-WSL2
