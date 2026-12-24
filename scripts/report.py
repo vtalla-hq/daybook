@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """report.py: put the saved results into the documents.
 
-templates/*.md become README.md, DESIGN.md and STUDY.md: {{name}} is replaced by a number or a table from results/*.json.
+templates/*.md become the documents in the root folder: {{name}} is replaced by a number or a table from results/*.json.
 The paper reads the same numbers from paper/numbers.tex and its tables from paper/table_*.tex. An unknown name is an error.
 Needs only the standard library.
 """

@@ -73,11 +73,14 @@ sequentially, the paged array would be the wrong choice, and a number too large 
 
 ## Jumps
 
-- **Two clocks.** The *onset* is the first price move. It is known to start a jump only in hindsight. The *trigger* is the moment the move reaches the threshold, which a trader could know. Results from the onset
-  answer "how much was avoidable at best"; results from the trigger answer "what could someone watching this price have saved".
+- **Two clocks.** The *onset* is the first change of the mid after it was last at its starting extreme inside the 10 ms window. In 9.8% and 21.9% of jumps the mid had already moved earlier in the 10 ms before it. It is known to start a jump only in hindsight. The *trigger* is the moment the move reaches the threshold, which a trader could know. Results from the onset
+  answer "how much was avoidable by reacting to this price, at best"; results from the trigger answer "what could someone watching this price have saved".
 - **No look-ahead.** Detection at time *t* reads only messages up to *t*. A test cuts the feed at many points and checks that earlier triggers never change.
 - **Blocks, not events.** Many stocks jump together, so 3,758 jumps are not 3,758 independent facts. Whole five-minute blocks are resampled, all stocks together.
   *Rejected:* a t-test over jumps, which would give intervals that are far too narrow.
+- **What the pilot did.** 20 other stocks on the same two days. Eight combinations of threshold and window were tried before one was chosen, and the full analysis was run on it, so it informed every claim, not only H2.
+  H5 uses the same SPY jumps in the pilot and the study. A few pilot stocks of one day are study stocks on the other day.
+- **Stocks are not resampled in the main intervals.** Resampling stocks and blocks together widens the loss per share to 0.79¢–1.53¢ (2019) and 0.71¢–2.34¢ (2025).
 - **Two days, one claim.** The p-value of a claim is the worse of the two days, then corrected for testing five claims (Holm).
 
 ## Fill models
@@ -89,10 +92,12 @@ The simulated maker is never in the real book. Its order is tracked beside it. W
 | Trade at a worse price than ours | fill | fill | fill |
 | Trade at our price with an order that arrived before ours | fill | they trade, we move up | no fill |
 | Trade at our price with an order that arrived after ours | fill | fill | no fill |
-| Trade at our price with a hidden order | fill | no fill | no fill |
+| Trade at our price with a hidden order | fill | no fill (*) | no fill |
 | An order ahead of us is cancelled | – | we move up | – |
 | A new opposite order at our price (it would have hit us) | fill | fill | no fill |
 | A new opposite order priced through ours | fill | fill | fill |
+
+(*) Displayed orders rank ahead of hidden ones, so this should be a fill. Changing it moves the results by at most $3,196, and all runs still lose. The rule was kept as planned.
 
 - **Latency** is the time from a market event to our change taking effect. Until then the old quote can still be hit. A quote that would trade on arrival is refused (post-only).
 - **The bracket is on fills, not on profit.** When the average fill loses money, a model with fewer fills can lose less. "Pessimistic" is therefore not always the worst result.

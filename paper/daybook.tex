@@ -20,11 +20,11 @@
 \maketitle
 
 \begin{abstract}\noindent
-Models of the race between market makers and fast traders assume that both see news at the same instant. Real order flow has no such starting signal. I rebuild every
+Models of the race between market makers and fast traders assume that both see news at the same instant. A public order feed does not show that signal. I rebuild every
 order book from Nasdaq's full message feed on two days (\n{messages_m} million messages) and follow the displayed orders that lie in the way of sudden price jumps in 100 stocks a day.
 These orders lose \n{loss_share_a}\textcent{} and \n{loss_share_b}\textcent{} a share within a second, several times any rebate considered here. By the first move of the price, \n{at_onset_a} (30 December 2019) and
-\n{at_onset_b} (28 November 2025) of that loss has already happened, so no reaction to the price itself could avoid it. The preregistered claim that this share exceeds half on both days is not
-supported, because the second day is too uncertain. Cancelling within 50\,\textmu s instead of 1\,ms would have avoided a further \n{saved_share_a} and \n{saved_share_b}. Two textbook market
+\n{at_onset_b} (28 November 2025) of that loss has already happened, so watching only the stock's own price would have been too late for it. The planned claim that this share exceeds half on both days is not
+supported, because the second day is too uncertain. For moves that turned out to be jumps, which nobody could know at that moment, cancelling within 50\,\textmu s instead of 1\,ms would have avoided a further \n{saved_share_a} and \n{saved_share_b}. Two textbook market
 makers, replayed with their real queue position and Nasdaq's fees, lose money at every latency and under every fill assumption tried. Two holiday-season days are a small sample, and
 the results describe those days only.
 \end{abstract}
@@ -63,14 +63,14 @@ includes about \n{timer_ns}\,ns of timer cost.}\label{tab:bench}
 \textbf{Stocks.} On each day I rank common stocks priced at \$5 or more by dollars traded from 09:30 to 10:00 and keep the first 100. The study starts at 10:00, so the choice uses no information from the period studied. It ends at 15:45, or 12:45 on the half day.
 
 \textbf{Jump.} The mid price moves by at least $\max(\$0.02, \bar s)$ within 10\,ms, where $\bar s$ is the stock's average spread from 09:45 to 10:00. Two moments matter. The \emph{trigger} is the message at which the threshold is reached, which an observer could know. The \emph{onset}
-is the first message in the window that moved the mid. That it began a jump is known only afterwards. After a jump, no new one starts for a second.
+is the first change of the mid after it was last at its starting extreme inside the window. That it began a jump is known only afterwards. In 9.8\% and 21.9\% of jumps the mid had already moved at some point in the 10\,ms before the onset. After a jump, no new one starts for a second.
 
 \textbf{Loss.} An order is threatened if it rests on the side the price moves into at the chosen clock (onset or trigger). Let $d=\pm1$ be the direction, $V$ the mid one second after the clock, and $p_i, q_i$ the prices and sizes of executions of threatened orders at times $t_i$ after it. The loss
 of an owner whose cancellation takes effect $L$ after the clock is
 \[
   \mathcal L(L)=\sum_{i:\,t_i\le L} d\,(V-p_i)\,q_i .
 \]
-Executions in the preceding 10\,ms and in the clock's own nanosecond count at $L=0$, since reacting to the price cannot avoid them; on average \n{before_onset_a} and \n{before_onset_b} of the loss comes strictly before the onset. This is an accounting measure. It
+Executions in the preceding 10\,ms and in the clock's own nanosecond count at $L=0$, since reacting to the onset cannot avoid them; on average \n{before_onset_a} and \n{before_onset_b} of the loss comes strictly before the onset. This is an accounting measure. It
 holds everyone else's behaviour fixed, and it would not survive all makers becoming faster at once.
 
 \textbf{Comparisons.} A placebo repeats the calculation at a random moment in the same stock and five-minute block. To imitate a public signal from outside a stock's own book, a third clock uses the triggers of jumps in SPY, an exchange-traded fund that tracks the S\&P 500.
@@ -78,7 +78,7 @@ holds everyone else's behaviour fixed, and it would not survive all makers becom
 \textbf{Inference.} Stocks jump together, so events are not independent. I resample whole five-minute blocks across all stocks 10,000 times (\n{blocks_a} and \n{blocks_b} blocks) and report 95\% percentile intervals. A claim must hold on both days, so its $p$-value is the larger
 of the two. Holm's method corrects for five claims.
 
-\textbf{Order of work.} Definitions, hypotheses and robustness checks were committed to version control before the program ran on any study stock. A pilot on 20 other stocks, on the same two days, set the threshold and suggested H2, so H2 is not a blind prediction.
+\textbf{Order of work.} Definitions, hypotheses and robustness checks were written down and committed locally before the program ran on any study stock, on the same day as the analysis. No outside party can verify that timing, so I call the claims planned, not preregistered. A pilot on 20 other stocks, on the same two days, tried eight combinations of threshold and window before one was chosen. The full analysis was run on it, so it informed all five claims and suggested H2. H5 uses the same SPY jumps in the pilot and the study. The study tests other stocks, not new days.
 
 \section{Results}
 
@@ -90,28 +90,31 @@ of the two. Holm's method corrects for five claims.
 There are \n{jumps_a} jumps in \n{jump_symbols_a} stocks on the first day and \n{jumps_b} in \n{jump_symbols_b} on the second. The median jump is \n{jump_cents_a}\textcent{} on both days, and takes \n{to_trigger_ms_a} and \n{to_trigger_ms_b}\,ms from onset to trigger.
 
 \begin{table}[ht]\centering\small
-\caption{Registered claims, with estimates and 95\% intervals for each day. H1 is net of a \$0.0029 rebate. H3 to H5 are dollars per jump (H5: per stock and SPY jump). $p$ is the worse day's one-sided value after Holm's correction.}\label{tab:tests}
+\caption{Planned claims, with estimates and 95\% intervals for each day. H1 is net of a \$0.0029 rebate. H3 to H5 are dollars per jump (H5: per stock and SPY jump). $p$ is the worse day's one-sided value after Holm's correction.}\label{tab:tests}
 \setlength{\tabcolsep}{4pt}
 \input{table_hypotheses}
 \end{table}
 
 \textbf{The loss is large compared with the rebate (H1).} Threatened shares that trade lose \n{loss_share_a}\textcent{} and \n{loss_share_b}\textcent{} each. The rebate for a very high-volume member was 0.29\textcent{} in December 2019~\cite{filing}. Part of this is true by
-construction, because a jump is a moment at which resting orders were badly priced. The placebo loss, \n{placebo_a} and \n{placebo_b} per event against \n{loss_jump_a} and \n{loss_jump_b}, shows that it does not come from the calculation itself.
+construction, because a jump is a moment at which resting orders were badly priced. The placebo loss, \n{placebo_a} and \n{placebo_b} per event against \n{loss_jump_a} and \n{loss_jump_b}, rules out a constant bias in the calculation. It does not remove this selection effect. ``Jump'' is also a generous word: the median threshold is 2.3 and 2.6 basis points.
 
 \textbf{Much of it is over at once (H2, H4).} At the onset the loss already stands at \n{loss_onset_a} and \n{loss_onset_b} a jump. As a share that is \n{at_onset_a} [\n{h2_low_a}, \n{h2_high_a}] on the first day, but \n{at_onset_b} [\n{h2_low_b}, \n{h2_high_b}] on the second, so the claim that it exceeds half on
-both days is not supported. The estimate also depends on definitions: it is the least stable result in Table~\ref{tab:robust}. By the trigger the damage is done. Orders still resting then show no further average loss, so H4 fails.
-Watching for a completed jump is watching too late.
+both days is not supported. The estimate also depends on definitions: it is the least stable result in Table~\ref{tab:robust}. H1 has a weak spot too: with a threshold of two spreads, which leaves only 180 and 1,073 jumps, it is not significant on the second day ($p=0.051$).
+Orders still resting at the trigger show no further average loss on the first day. On the second the interval runs from a gain to a sizeable loss, so the data cannot tell, and H4 is not supported.
 
-\textbf{Speed helps between 50\,\textmu s and 1\,ms (H3).} In Figure~\ref{fig:loss} the curves are nearly flat until about 20\,\textmu s, rise until about 5\,ms and are flat again. An owner whose cancellation lands at 50\,\textmu s rather than 1\,ms avoids \n{saved_a} and \n{saved_b} a jump. Others are
+\textbf{Speed helps between 50\,\textmu s and 1\,ms (H3).} In Figure~\ref{fig:loss} the curves are nearly flat until about 20\,\textmu s, rise until about 5\,ms and are flat again. An owner whose cancellation lands at 50\,\textmu s rather than 1\,ms avoids \n{saved_a} and \n{saved_b} a jump. That uses hindsight: at the first move nobody knows that a jump follows. An exploratory check, added after the results, takes every first move of the mid
+(none in the 10\,ms before). Only 1 in 220 (first day) and 1 in 89 (second day) began a jump, and cancelling at 50\,\textmu s instead of 1\,ms saved \$0.055 [\$0.044, \$0.067] and \$0.047 [\$0.021, \$0.075] per move. Speed still helps on average, but by far less than the jump figures suggest, and on the second day moves that did not become jumps show no clear saving. Others are
 racing too: \n{cancel_50us_a} and \n{cancel_50us_b} of threatened shares have been cancelled by 50\,\textmu s, and \n{cancel_1ms_a} and \n{cancel_1ms_b} by 1\,ms, when \n{exec_1ms_a} and \n{exec_1ms_b} have traded.
 
 \textbf{An outside signal carries some warning (H5).} In the 10\,ms after a jump in SPY, orders on the exposed side of the average study stock lose \n{h5_a} and \n{h5_b}. The amounts are small, but they come after the signal, so they could in principle be avoided.
 
 \begin{table}[ht]\centering\footnotesize
-\caption{Every registered robustness check, 2019 / 2025. Units as in Table~\ref{tab:tests}. A star marks an uncorrected one-sided $p$ below 0.05 on both days. SPY's own jumps are redefined with the threshold, which is why H5 changes in the last rows.}\label{tab:robust}
+\caption{Every planned robustness check, 2019 / 2025. Units as in Table~\ref{tab:tests}. A star marks an uncorrected one-sided $p$ below 0.05 on both days. SPY's own jumps are redefined with the threshold, which is why H5 changes in the last rows.}\label{tab:robust}
 \setlength{\tabcolsep}{4pt}
 \input{table_robustness}
 \end{table}
+
+The intervals in Table~\ref{tab:tests} cover the choice of time blocks, not of stocks. A few stocks dominate: AAPL alone is 30\% of the first day's loss, and the five largest are 57\% and 43\%. Resampling stocks and blocks together widens the loss per share from [1.05\textcent{}, 1.32\textcent{}] to [0.79\textcent{}, 1.53\textcent{}] on the first day and from [1.11\textcent{}, 1.66\textcent{}] to [0.71\textcent{}, 2.34\textcent{}] on the second. H1 and H3 survive this.
 
 \section{Would a simple market maker have survived?}\label{sec:backtest}
 
@@ -126,11 +129,11 @@ $\tfrac12\gamma\sigma^2\tau+\gamma^{-1}\ln(1+\gamma/k)$. Its inputs come from 09
 \caption{Profit after fees in the queue model, with 95\% block-bootstrap intervals.}\label{fig:backtest}
 \end{figure}
 
-All \n{runs} combinations of day, strategy, fill model and latency lose money, and all still do with a \$0.0029 rebate (Table~\ref{tab:backtest}). At 100\,\textmu s the joining maker loses \n{join_loss_a} and \n{join_loss_b}, the other \n{as_loss_a} and \n{as_loss_b}, so the registered claims that they profit (B1, B2) fail. Speed helps: going from
-10\,ms to 10\,\textmu s improves the joining maker's result by \n{join_faster_a} and \n{join_faster_b} (B3) and the other's by \n{as_faster_a} and \n{as_faster_b} (B4), both with Holm-corrected $p$ \n{p_b3}. It reduces losses and does not remove them. The reason is the same as in Section~4: on the first day the joining maker earns \n{join_edge_a} a share at
+All \n{runs} combinations of day, strategy, fill model and latency lose money, and all still do with a \$0.0029 rebate (Table~\ref{tab:backtest}). In 45 of them the whole 95\% interval is below zero. They share the same data, so they are not 48 separate pieces of evidence. At 100\,\textmu s the joining maker loses \n{join_loss_a} and \n{join_loss_b}, the other \n{as_loss_a} and \n{as_loss_b}, so the planned claims that they profit (B1, B2) fail. In the queue model speed helps: going from
+10\,ms to 10\,\textmu s improves the joining maker's result by \n{join_faster_a} and \n{join_faster_b} (B3) and the other's by \n{as_faster_a} and \n{as_faster_b} (B4), both with Holm-corrected $p$ \n{p_b3}. It reduces losses and does not remove them. This depends on the fill model: with optimistic fills on the first day, the joining maker loses \$37,051 more at 10\,\textmu s than at 10\,ms. The reason for the losses is the same as in Section~4: on the first day the joining maker earns \n{join_edge_a} a share at
 the fill and \n{join_rebate_a} in rebate, after which the mid moves \n{join_after_a} against it within a second.
 
-The three models bound which trades would have reached the quote, not the profit. When the average fill loses, a model with fewer fills can lose less.
+The three models bound which trades would have reached the quote, not the profit. When the average fill loses, a model with fewer fills can lose less. The queue model gives no fill when a hidden order trades at the maker's price, although displayed orders rank ahead of hidden ones. Changing that rule moves the results by at most \$3,196, and every run still loses.
 
 \begin{table}[ht]\centering\small
 \caption{Profit after fees in thousands of dollars, 100 stocks, by fill model.}\label{tab:backtest}
@@ -146,10 +149,12 @@ current rates stand in. Costs of connection, data and clearing are ignored. The 
 
 \section{Conclusion}
 
-Shockbook's race has a clear start. In these two days of real order flow, orders in the way of a jump had already traded by the first price move in \n{traded_first_a} and \n{traded_first_b} of cases. For the orders in its way, more than half of the estimated loss had happened by then, though on the second day the uncertainty is too large to be sure of that. Reacting faster
-avoided part of the rest. A model that gives both sides the same signal at the same time therefore leaves out the part of the loss that speed cannot reach.
+Shockbook's race has a clear start. In these two days of real order flow, some orders in the way of a jump had already traded by the first price move in \n{traded_first_a} and \n{traded_first_b} of cases (a figure added after the results). On the first day more than half of the estimated loss had happened by then. On the second the share is too uncertain to say. Reacting faster to the price
+avoided part of the rest. The feed cannot show what the fast traders reacted to. If it was a future, a fund or another exchange, this is the ordinary race that Shockbook models, seen from a place where its start is invisible. So these data show that watching only the stock's own price is too late for part of the loss. They cannot say whether a faster reaction to an outside signal would have avoided it.
 
 \paragraph{Reproducing this paper.} \texttt{scripts/reproduce.sh DATA} recomputes every result, table and figure from Nasdaq's files. Numbers in the text are inserted by \texttt{scripts/report.py}. No Nasdaq data is redistributed.
+
+\paragraph{How this was made.} The code, the analysis and the text were written with Claude Code, an AI coding tool, which did most of the work. The hypotheses and results were then checked by a separate AI review that recomputed the headline numbers with its own code. The exploratory figures come from that check, whose program is \texttt{research/independent\_check.cpp}.
 
 \begin{thebibliography}{9}\small
 \bibitem{as} M. Avellaneda and S. Stoikov. High-frequency trading in a limit order book. \emph{Quantitative Finance} 8(3), 217--224, 2008.

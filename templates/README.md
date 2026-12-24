@@ -9,11 +9,12 @@ A C++20 engine that rebuilds every stock's order book from a full day of real Na
 
 - Orders in the way of a jump lose about {{loss_share_a}}¢ a share (2019) and {{loss_share_b}}¢ (2025) within a second. Nasdaq's
   rebate for very high-volume members was 0.29¢.
-- Much of the loss cannot be avoided by reacting to the price. {{at_onset_a}} (2019) and {{at_onset_b}} (2025) of it has already happened at the first move.
-- Speed still matters. Cancelling within 50 µs instead of 1 ms would have saved {{saved_a}} and {{saved_b}} per jump, {{saved_share_a}} and {{saved_share_b}} of the loss.
-- Two simple market makers, replayed at their real place in the queue, lost money in all {{runs}} runs. Being faster made them lose less, not profit.
+- Watching the stock's own price is too late for much of it. {{at_onset_a}} (2019) and {{at_onset_b}} (2025) of the loss has already happened at the first move. The 2025 share is too uncertain to say it is over half.
+- Speed still helps. For moves that turned out to be jumps, cancelling within 50 µs instead of 1 ms would have saved {{saved_a}} and {{saved_b}} per jump, {{saved_share_a}} and {{saved_share_b}} of the loss.
+  Nobody could know that in advance: only 1 in 220 and 1 in 89 first moves became jumps, and over all of them the saving is about 5¢ a move.
+- Two simple market makers, replayed at their real place in the queue, lost money in all {{runs}} runs. With the realistic queue model, being faster made them lose less, not profit.
 
-The hypotheses were committed before the results ([HYPOTHESES.md](HYPOTHESES.md)), and {{word_unsupported}} of the nine were not supported. Two unusual days
+The hypotheses were written down and committed before the results ([HYPOTHESES.md](HYPOTHESES.md)), though only this repository's history shows that, and {{word_unsupported}} of the nine were not supported. Two unusual days
 are a small sample: one is in a quiet holiday week, the other a half day after Thanksgiving. None of this describes Nasdaq in general.
 
 It follows [Shockbook](https://shockbook-taupe.vercel.app), a simulator of the same race between fast traders and slow quotes. Shockbook describes a model.
@@ -102,8 +103,16 @@ generally fee-liable. So the repository holds only statistics over many stocks, 
 - Two days. A claim counts as supported only if it holds on both, but two holiday-season days cannot represent a year.
 - Only Nasdaq's displayed orders are visible. Prices also move because of trading elsewhere, and the feed does not say who owns an order.
 - "Would have saved" assumes everyone else behaves the same. If all makers cancelled faster, fast traders would adapt.
+- The feed does not show what fast traders reacted to. Losses before the first move may come from an ordinary race on an outside signal, such as a future or another exchange.
+- A few stocks dominate: AAPL is 30% of the 2019 loss, and the largest five are 57% and 43%.
+- With optimistic fills, the simple maker lost $37,051 more when faster in 2019, so "faster is better" depends on the fill model.
 - Losing during a jump is partly true by definition, since a jump is a moment when resting orders were at bad prices. The size and timing are the finding.
 - The simulated maker is not in the real market. In-flight orders let its position reach {{max_position}} shares against a limit of 500.
 - The rebate is Nasdaq's current [base rate](https://www.nasdaqtrader.com/Trader.aspx?id=PriceListTrading2) ($0.0018, or $0.0013 for Nasdaq-listed stocks), applied to both days.
-  I did not find the 2019 base rate. The $0.0029 credit is from a [January 2020 filing](https://www.govinfo.gov/content/pkg/FR-2020-01-08/html/2020-00060.htm); higher ones may have existed.
+  I did not find the 2019 base rate. The $0.0029 credit is from a [January 2020 filing](https://www.govinfo.gov/content/pkg/FR-2020-01-08/html/2020-00060.htm); a [May 2019 filing](https://www.govinfo.gov/content/pkg/FR-2019-05-21/html/2019-10508.htm) mentions one of $0.0030.
 - Nasdaq publishes no checksums I could open, so the files were checked only for a complete, valid gzip stream.
+
+## How it was made
+
+Built with Claude Code, an AI coding tool, which did most of the work: the code, the analysis and the paper. A separate AI review recomputed the headline
+results with its own code ([research/independent_check.cpp](research/independent_check.cpp)), which is where the figures over all first moves come from.
