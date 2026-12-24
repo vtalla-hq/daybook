@@ -398,6 +398,14 @@ TEST_CASE("a gzipped, a multi-member gzipped and a plain file give the same stre
     auto corrupt = gz;
     for (std::size_t i = corrupt.size() / 2; i < corrupt.size() / 2 + 64; ++i) corrupt[i] = std::byte{0xAA};
     CHECK_THROWS_AS(run(write("corrupt.gz", corrupt)), std::runtime_error);
+    {   // stopping early must not hang on the reading thread
+        ByteSource src(write("early.gz", gz));
+        int rounds = 0;
+        const auto r = stream_messages(src, [](const auto&) {}, [&] { return rounds++ < 1; });
+        CHECK(r.messages > 0);
+        CHECK(r.messages < want_n);
+        CHECK_FALSE(r.truncated);
+    }
     CHECK_THROWS_AS(ByteSource((dir / "missing").string()), std::runtime_error);
     std::filesystem::remove_all(dir);
 }

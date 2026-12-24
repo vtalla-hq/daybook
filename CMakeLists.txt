@@ -10,6 +10,7 @@ endif()
 
 option(SANITIZE "Build with AddressSanitizer and UBSan" OFF)
 option(FUZZ "Build the libFuzzer targets (needs clang)" OFF)
+option(TSAN "Build with ThreadSanitizer" OFF)
 option(NATIVE "Tune for this machine (used for the benchmarks)" OFF)
 
 include(FetchContent)
@@ -25,6 +26,7 @@ FetchContent_Declare(doctest
   GIT_REPOSITORY https://github.com/doctest/doctest.git
   GIT_TAG 2d0a9359a60c51affe2a9bebb1be1dca47868151  # v2.5.3
   SYSTEM EXCLUDE_FROM_ALL)
+find_package(Threads REQUIRED)
 FetchContent_MakeAvailable(zlib_ng doctest)
 
 # Everything below is ours, so warnings are errors.
@@ -37,7 +39,13 @@ if(SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
+if(TSAN)
+  add_compile_options(-fsanitize=thread -O1 -g1)
+  add_link_options(-fsanitize=thread)
+endif()
+
 add_library(daybook src/source.cpp)
+target_link_libraries(daybook PUBLIC Threads::Threads)
 target_include_directories(daybook PUBLIC src)
 if(TARGET zlib-ng-static)
   target_link_libraries(daybook PUBLIC zlib-ng-static)
@@ -49,20 +57,20 @@ enable_testing()
 add_library(test_main OBJECT tests/main.cpp)
 target_link_libraries(test_main PUBLIC doctest::doctest)
 target_compile_definitions(test_main PUBLIC DOCTEST_CONFIG_SUPER_FAST_ASSERTS)  # tests compile in seconds, not minutes
-foreach(name parser)
+foreach(name parser book)
   add_executable(test_${name} tests/test_${name}.cpp)
   target_link_libraries(test_${name} daybook test_main)
   add_test(NAME ${name} COMMAND test_${name})
 endforeach()
 
-foreach(name count)
+foreach(name count check split snapshot)
   add_executable(${name} tools/${name}.cpp)
   target_link_libraries(${name} daybook)
 endforeach()
 
 if(FUZZ)
   add_custom_target(fuzzers)
-  foreach(name fuzz_parser)
+  foreach(name fuzz_parser fuzz_book)
     add_executable(${name} fuzz/${name}.cpp)
     target_compile_options(${name} PRIVATE -fsanitize=fuzzer)
     target_link_options(${name} PRIVATE -fsanitize=fuzzer)
