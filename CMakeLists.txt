@@ -57,16 +57,21 @@ enable_testing()
 add_library(test_main OBJECT tests/main.cpp)
 target_link_libraries(test_main PUBLIC doctest::doctest)
 target_compile_definitions(test_main PUBLIC DOCTEST_CONFIG_SUPER_FAST_ASSERTS)  # tests compile in seconds, not minutes
-foreach(name parser book)
+foreach(name parser book jumps)
   add_executable(test_${name} tests/test_${name}.cpp)
   target_link_libraries(test_${name} daybook test_main)
   add_test(NAME ${name} COMMAND test_${name})
 endforeach()
 
-foreach(name count check split snapshot)
+foreach(name count check split snapshot jumps)
   add_executable(${name} tools/${name}.cpp)
   target_link_libraries(${name} daybook)
 endforeach()
+
+add_executable(bench bench/bench.cpp)
+target_link_libraries(bench daybook)
+target_compile_definitions(bench PRIVATE COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
+  NATIVE_BUILD=$<BOOL:${NATIVE}>)
 
 if(FUZZ)
   add_custom_target(fuzzers)

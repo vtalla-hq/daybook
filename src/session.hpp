@@ -23,11 +23,12 @@ struct SymbolInfo {
     std::uint32_t round_lot = 0;
     char state = 'H';  // 'T' trading; a symbol missing from the opening spin counts as halted (spec 1.2.2)
     bool opened = false;  // the opening cross message has been sent
+    bool reopening = false;  // resumed after a halt or pause, but the reopening cross has not printed yet
 };
 
 struct Session {
     std::vector<SymbolInfo> symbols = std::vector<SymbolInfo>(65536);
-    bool market_hours = false;  // between the feed's own 'M' and 'E' events, so half days need no special case
+    bool market_hours = false;  // between the feed's own 'Q' (open) and 'M' (close) events, so half days need no special case
 
     template <class M>
     void operator()(const M& m) {
@@ -40,12 +41,16 @@ struct Session {
             s.market = m.market_category();
             s.round_lot = m.round_lot();
         } else if constexpr (std::same_as<M, itch::TradingAction>) {
-            symbols[m.locate()].state = m.state();
+            SymbolInfo& s = symbols[m.locate()];
+            if (s.opened && s.state != 'T' && m.state() == 'T') s.reopening = true;
+            s.state = m.state();
         } else if constexpr (std::same_as<M, itch::CrossTrade>) {
-            if (m.cross_type() == 'O' || m.cross_type() == 'H') symbols[m.locate()].opened = true;
+            SymbolInfo& s = symbols[m.locate()];
+            if (m.cross_type() == 'O' || m.cross_type() == 'H') s.opened = true;
+            s.reopening = false;
         } else if constexpr (std::same_as<M, itch::SystemEvent>) {
-            if (m.event() == 'M') market_hours = true;
-            if (m.event() == 'E') market_hours = false;
+            if (m.event() == 'Q') market_hours = true;
+            if (m.event() == 'M') market_hours = false;
         }
     }
     [[nodiscard]] bool continuous(std::uint16_t locate) const {

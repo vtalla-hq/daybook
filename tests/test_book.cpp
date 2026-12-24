@@ -65,7 +65,7 @@ using Queue = std::vector<std::uint32_t>;
 
 }  // namespace
 
-#define BOOKS Book<StdIndex, MapLevels>, Book<FlatIndex, VecLevels>, Book<PagedIndex, VecLevels>, Book<PagedIndex, MapLevels>
+#define BOOKS Book<StdIndex, MapLevels>, Book<FlatIndex, VecLevels>, Book<PagedIndex<>, VecLevels>, Book<PagedIndex<>, MapLevels>
 
 TEST_CASE_TEMPLATE("price-time order, partial fills, cancels, deletes", B, BOOKS) {
     Feed<B> f;
@@ -243,7 +243,7 @@ TEST_CASE_TEMPLATE("random operations agree with a slow book after every step", 
     CHECK(f.book.errors().total() == 0);
 }
 
-TEST_CASE_TEMPLATE("an index survives heavy churn", I, StdIndex, FlatIndex, PagedIndex) {
+TEST_CASE_TEMPLATE("an index survives heavy churn", I, StdIndex, FlatIndex, PagedIndex<>) {
     std::mt19937_64 rng(3);
     I index;
     std::unordered_map<Ref, Slot> want;

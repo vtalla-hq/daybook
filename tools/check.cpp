@@ -30,7 +30,7 @@ struct Checker {
     std::uint64_t book_messages = 0, in_continuous = 0;
     std::uint64_t executions = 0, exec_at_best = 0, exec_at_front = 0;
     std::uint64_t priced_executions = 0, priced_nonprintable = 0;
-    std::uint64_t crossed = 0, locked = 0, spells = 0, spells_zero_time = 0, longest_spell = 0;
+    std::uint64_t crossed = 0, locked = 0, spells = 0, spells_reopening = 0, spells_test_symbol = 0, longest_spell = 0;
     std::uint64_t shares_displayed = 0, shares_hidden = 0, shares_cross = 0;
     Ref max_ref = 0;
     std::uint64_t peak_live = 0;
@@ -81,11 +81,15 @@ struct Checker {
             if (s.crossed_since == 0) {
                 s.crossed_since = m.timestamp();
                 ++spells;
-                if (examples.size() < 20) examples.push_back(session.symbols[m.locate()].name + "@" + std::to_string(m.timestamp()));
+                const SymbolInfo& info = session.symbols[m.locate()];
+                if (info.authenticity != 'P')
+                    ++spells_test_symbol;
+                else if (info.reopening)
+                    ++spells_reopening;
+                else if (examples.size() < 20) examples.push_back(session.symbols[m.locate()].name + "@" + std::to_string(m.timestamp()));
             }
         } else if (s.crossed_since != 0) {
             const std::uint64_t length = m.timestamp() - s.crossed_since;
-            spells_zero_time += length == 0;
             longest_spell = std::max(longest_spell, length);
             s.crossed_since = 0;
         }
@@ -142,7 +146,8 @@ int main(int argc, char** argv) try {
     line("crossed_after_message", c->crossed);
     line("locked_after_message", c->locked);
     line("crossed_or_locked_spells", c->spells);
-    line("spells_resolved_in_same_nanosecond", c->spells_zero_time);
+    line("spells_in_test_symbols", c->spells_test_symbol);
+    line("spells_between_resume_and_reopening_cross", c->spells_reopening);
     line("spells_never_resolved", still_crossed);
     line("longest_spell_ns", c->longest_spell);
     line("executions_continuous", c->executions);
@@ -153,7 +158,7 @@ int main(int argc, char** argv) try {
     line("shares_executed_displayed", c->shares_displayed);
     line("shares_executed_hidden", c->shares_hidden);
     line("shares_executed_in_crosses", c->shares_cross);
-    std::printf("  \"spell_examples\": [");
+    std::printf("  \"unexplained_spells\": [");
     for (std::size_t i = 0; i < c->examples.size(); ++i) std::printf("%s\"%s\"", i ? ", " : "", c->examples[i].c_str());
     std::printf("]\n}\n");
     return 0;

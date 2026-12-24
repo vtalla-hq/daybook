@@ -116,6 +116,7 @@ private:
 // A two-level array indexed directly by reference number. Works because Nasdaq hands numbers out almost in sequence, so
 // live orders are clustered. Pages with no live orders are recycled. A number too large for the page table is refused
 // (`can_hold`), which keeps a corrupt message from asking for terabytes.
+template <unsigned kPageBits = 10>
 class PagedIndex {
 public:
     [[nodiscard]] static bool can_hold(Ref r) { return (r >> kPageBits) < kMaxPages; }
@@ -149,7 +150,6 @@ public:
     [[nodiscard]] std::size_t bytes() const { return allocated_ * kPageSize * sizeof(Slot) + pages_.capacity() * sizeof(Page); }
 
 private:
-    static constexpr unsigned kPageBits = 10;
     static constexpr std::size_t kPageSize = std::size_t{1} << kPageBits;
     static constexpr Ref kPageMask = kPageSize - 1;
     static constexpr Ref kMaxPages = Ref{1} << 26;  // reference numbers up to 6.9e10
@@ -251,7 +251,7 @@ struct Change {
     std::uint32_t new_shares = 0;
 };
 
-template <class Index = PagedIndex, class Levels = VecLevels>
+template <class Index = PagedIndex<>, class Levels = VecLevels>
 class Book {
 public:
     // Symbols are locate codes below `symbols`; the default covers every possible code.
@@ -297,6 +297,7 @@ public:
         const Slot s = index_.find(r);
         return s == kNone ? nullptr : &pool_[s];
     }
+    [[nodiscard]] Slot slot_of(Ref r) const { return index_.find(r); }  // reused once the order is gone
     [[nodiscard]] const Order& at(Slot s) const { return pool_[s]; }  // to walk a queue from Level::head
     [[nodiscard]] std::size_t live_orders() const { return live_; }
     [[nodiscard]] std::size_t peak_orders() const { return pool_.size(); }
