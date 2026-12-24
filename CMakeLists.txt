@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.24)
+project(daybook CXX C)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(SANITIZE "Build with AddressSanitizer and UBSan" OFF)
+option(FUZZ "Build the libFuzzer targets (needs clang)" OFF)
+option(NATIVE "Tune for this machine (used for the benchmarks)" OFF)
+
+include(FetchContent)
+set(ZLIB_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(ZLIBNG_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(WITH_GTEST OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zlib_ng
+  GIT_REPOSITORY https://github.com/zlib-ng/zlib-ng.git
+  GIT_TAG 12731092979c6d07f42da27da673a9f6c7b13586  # 2.3.3
+  SYSTEM EXCLUDE_FROM_ALL)
+FetchContent_Declare(doctest
+  GIT_REPOSITORY https://github.com/doctest/doctest.git
+  GIT_TAG 2d0a9359a60c51affe2a9bebb1be1dca47868151  # v2.5.3
+  SYSTEM EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(zlib_ng doctest)
+
+# Everything below is ours, so warnings are errors.
+add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror)
+if(NATIVE)
+  add_compile_options(-march=native)
+endif()
+if(SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -O1 -g1)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+add_library(daybook src/source.cpp)
+target_include_directories(daybook PUBLIC src)
+if(TARGET zlib-ng-static)
+  target_link_libraries(daybook PUBLIC zlib-ng-static)
+else()
+  target_link_libraries(daybook PUBLIC zlib-ng)
+endif()
+
+enable_testing()
+add_library(test_main OBJECT tests/main.cpp)
+target_link_libraries(test_main PUBLIC doctest::doctest)
+target_compile_definitions(test_main PUBLIC DOCTEST_CONFIG_SUPER_FAST_ASSERTS)  # tests compile in seconds, not minutes
+foreach(name parser)
+  add_executable(test_${name} tests/test_${name}.cpp)
+  target_link_libraries(test_${name} daybook test_main)
+  add_test(NAME ${name} COMMAND test_${name})
+endforeach()
+
+foreach(name count)
+  add_executable(${name} tools/${name}.cpp)
+  target_link_libraries(${name} daybook)
+endforeach()
+
+if(FUZZ)
+  add_custom_target(fuzzers)
+  foreach(name fuzz_parser)
+    add_executable(${name} fuzz/${name}.cpp)
+    target_compile_options(${name} PRIVATE -fsanitize=fuzzer)
+    target_link_options(${name} PRIVATE -fsanitize=fuzzer)
+    target_link_libraries(${name} daybook)
+    add_dependencies(fuzzers ${name})
+  endforeach()
+endif()
