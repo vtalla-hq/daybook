@@ -69,3 +69,26 @@ symbol weighted equally; and the five symbols with the largest losses removed.
 
 Two days, one a quiet holiday-week session and one a half day, cannot describe Nasdaq in general. Cancelling one order would change what others do; this
 analysis holds everyone else's behaviour fixed. Rebates and fees differ by member.
+
+---
+
+# Part 2: the passive market maker
+
+Committed before the backtest was run on any study symbol. Seen beforehand: the results of Part 1, and the same backtest on the 20 pilot
+symbols, where most settings lost money. **No setting was changed after the pilot.**
+
+**Setup.** All 100 study symbols, same windows. Quotes of 100 shares, at most 500 shares long or short. Two strategies: *join* (always quote at the best
+bid and ask) and *Avellaneda-Stoikov* with a rolling 60-second horizon. Its inputs come from 09:45 to 10:00 in the same symbol: `sigma^2` from
+one-second mid changes, `k` = 1 / average distance of executions from the mid, and `gamma` such that a full position moves the quotes by
+one average spread. Three fill models (optimistic, queue, pessimistic) and four latencies (10 us, 100 us, 1 ms, 10 ms). Fees: the
+standard rebate for a firm without volume tiers, $0.0018 per share, or $0.0013 for Nasdaq-listed stocks, and a $0.0030 fee to close the position at the end.
+
+| | Claim (queue model) | Statistic, tested against zero, one-sided |
+|---|---|---|
+| B1 | Joining makes money at 100 us latency | profit per share traded, after fees |
+| B2 | Avellaneda-Stoikov makes money at 100 us latency | the same |
+| B3 | Speed helps the joiner | total profit at 10 us minus total profit at 10 ms |
+| B4 | Speed helps Avellaneda-Stoikov | the same |
+
+Same inference as Part 1: five-minute blocks resampled across all symbols together, the worse of the two days, Holm over the four. The other fill
+models and the highest rebate tier ($0.0029) are reported beside them, not tested.
